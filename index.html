@@ -247,7 +247,10 @@
   <div class="wa" id="wa">
     <div class="wa-head">
       <h2><span class="dot" id="waDot"></span> WhatsApp <span class="badge-n hidden" id="waUnread"></span></h2>
-      <button class="btn" id="waEditBtn">Edit</button>
+      <div class="row" style="gap:8px">
+        <button class="btn" id="waSoundBtn" aria-label="Message sound">🔔</button>
+        <button class="btn" id="waEditBtn">Edit</button>
+      </div>
     </div>
     <div class="msg hidden" id="waStatus"></div>
     <div id="waMain">
@@ -1567,10 +1570,48 @@ async function dictate(input, btn, replace = false) {
 }
 $("waMic").onclick = () => dictate($("waInput"), $("waMic"));
 
+/* ----- New-message sound ----- */
+let waSound = store.get("wa_sound") !== "off";
+let waSeen = null;                 // chat id → timestamp of the newest message we've seen
+let actx = null;
+function unlockAudio() {           // browsers only allow sound after the first tap on the page
+  try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch {}
+}
+document.addEventListener("pointerdown", unlockAudio, { passive: true });
+function chime() {
+  if (!actx) return;
+  const t = actx.currentTime + 0.02;
+  [[880, 0], [1318.5, 0.15]].forEach(([freq, delay]) => {
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t + delay);
+    g.gain.exponentialRampToValueAtTime(0.4, t + delay + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + delay + 0.6);
+    o.connect(g); g.connect(actx.destination);
+    o.start(t + delay); o.stop(t + delay + 0.65);
+  });
+}
+function waCheckNew(chats) {
+  if (!waSeen) { waSeen = new Map(chats.map(c => [c.id, c.ts || 0])); return; }   // first load: no sound
+  let fresh = false;
+  chats.forEach(c => {
+    const prev = waSeen.get(c.id) || 0;
+    if ((c.ts || 0) > prev && c.last && !c.last.fromMe && !c.muted) fresh = true;
+    waSeen.set(c.id, Math.max(prev, c.ts || 0));
+  });
+  if (fresh && waSound) chime();
+}
+function waSoundRender() { $("waSoundBtn").textContent = waSound ? "🔔" : "🔕"; }
+$("waSoundBtn").onclick = () => {
+  waSound = !waSound; store.set("wa_sound", waSound ? "on" : "off"); waSoundRender();
+  if (waSound) { unlockAudio(); chime(); toast("Message sound on"); } else toast("Message sound off");
+};
+waSoundRender();
+
 /* ----- Polling ----- */
 async function waLoadChats() {
   if (!waBridge) return;
-  try { const d = await bridge("/api/chats"); waChatsData = d.chats || []; waOnline = true; waStatusMsg = ""; }
+  try { const d = await bridge("/api/chats"); waChatsData = d.chats || []; waOnline = true; waStatusMsg = ""; waCheckNew(waChatsData); }
   catch (e) { waOnline = false; waStatusMsg = e.message; }
   waTried = true;
   if (!waEditing) waRender();

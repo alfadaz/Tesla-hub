@@ -137,6 +137,7 @@ async function listChats() {
       unread: c.unreadCount || 0,
       ts: c.timestamp || 0,
       pinned: !!c.pinned,
+      muted: !!c.isMuted,
       last: c.lastMessage ? { text: textOf(c.lastMessage), fromMe: !!c.lastMessage.fromMe } : null,
     }));
   chatCacheAt = Date.now();
