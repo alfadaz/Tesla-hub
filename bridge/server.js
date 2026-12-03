@@ -82,6 +82,7 @@ client.on('ready', () => {
   state = 'ready'; lastQr = null; chatCache = null;
   me = client.info && client.info.wid ? client.info.wid.user : null;
   log('WhatsApp ready' + (me ? ' as +' + me : '') + '.');
+  setTimeout(() => getAsr().catch(e => log('Talk to text unavailable:', e.message)), 5000);
 });
 client.on('auth_failure', m => { state = 'auth_failure'; log('Linking failed:', m); });
 client.on('disconnected', reason => { state = 'disconnected'; log('Disconnected:', reason); scheduleRestart(); });
@@ -241,6 +242,49 @@ async function getMedia(msgId) {
   return { type, data };
 }
 
+/* ---------- Talk to text (Whisper speech model, runs on this PC) ---------- */
+let asrPromise = null;
+function getAsr() {
+  if (!asrPromise) asrPromise = (async () => {
+    let mod;
+    try { mod = await import('@huggingface/transformers'); }
+    catch { const e = new Error('Talk to text needs an update on the PC: run "npm.cmd install" in the bridge folder'); e.status = 501; throw e; }
+    mod.env.cacheDir = path.join(DIR, '.cache', 'models');
+    const model = config.speechModel || 'Xenova/whisper-base.en';
+    log('Loading talk-to-text model ' + model + ' (the first time downloads about 80 MB)…');
+    const p = await mod.pipeline('automatic-speech-recognition', model, { dtype: 'q8' });
+    log('Talk to text ready.');
+    return p;
+  })().catch(e => { asrPromise = null; throw e; });
+  return asrPromise;
+}
+function readRaw(req, max) {
+  return new Promise((resolve, reject) => {
+    const chunks = []; let size = 0;
+    req.on('data', c => {
+      size += c.length;
+      if (size > max) { reject(Object.assign(new Error('Recording is too long'), { status: 413 })); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+// Body: 16 kHz mono 16-bit PCM (little-endian), prepared by the hub
+async function transcribe(req) {
+  const buf = await readRaw(req, 3 * 1024 * 1024);
+  if (buf.length < 16000) { const e = new Error('That was too short — hold on a moment longer'); e.status = 400; throw e; }
+  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + (buf.length & ~1));
+  const i16 = new Int16Array(ab);
+  const f32 = new Float32Array(i16.length);
+  for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / 32768;
+  const asr = await getAsr();
+  const out = await asr(f32, { chunk_length_s: 30, stride_length_s: 5 });
+  return String((out && out.text) || '')
+    .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')   // drop "[BLANK_AUDIO]", "(wind blowing)" etc.
+    .replace(/\s+/g, ' ').trim();
+}
+
 /* ---------- HTTP ---------- */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function send(res, status, data, type = 'application/json') {
@@ -290,6 +334,7 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/pair') return send(res, 200, await pairPage(), 'text/html');
     if (url.pathname === '/api/status') return send(res, 200, { state, me });
+    if (url.pathname === '/api/transcribe' && req.method === 'POST') return send(res, 200, { text: await transcribe(req) });
 
     if (state !== 'ready') {
       const why = {

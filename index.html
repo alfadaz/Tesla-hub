@@ -207,7 +207,11 @@
   .wa-quick .chip { white-space: nowrap; padding: 12px 16px; font-size: 17px; flex-shrink: 0; }
   .wa-quick .chip.armed { background: #25d366; color: #000; font-weight: 700; }
   .wa-compose { display: flex; gap: 10px; }
-  .wa-compose input { flex: 1; }
+  .wa-compose input { flex: 1; min-width: 0; }
+  .btn.mic { min-width: 64px; font-size: 22px; padding: 10px 14px; white-space: nowrap; }
+  .btn.mic.rec { background: #e5484d; border-color: #e5484d; color: #fff; font-size: 17px; font-weight: 700; }
+  .search-row { display: flex; gap: 10px; }
+  .search-row input { flex: 1; min-width: 0; }
   .codebox { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px;
     font-family: ui-monospace, Menlo, monospace; font-size: 14px; word-break: break-all; user-select: all;
     max-height: 120px; overflow-y: auto; color: var(--text); }
@@ -241,7 +245,8 @@
       <div class="wa-msgs" id="waMsgs"></div>
       <div class="wa-quick" id="waQuick"></div>
       <div class="wa-compose">
-        <input type="text" id="waInput" placeholder="Type a message" autocomplete="off">
+        <input type="text" id="waInput" placeholder="Type or tap 🎤 to talk" autocomplete="off">
+        <button class="btn mic" id="waMic" aria-label="Talk to text">🎤</button>
         <button class="btn primary" id="waSend">Send</button>
       </div>
     </div>
@@ -1044,7 +1049,13 @@ function viewSearch() {
   const t = viewTok;
   const box = el("input"); box.type = "search"; box.placeholder = "Songs, artists, albums, playlists, podcasts…"; box.value = lastQuery;
   const results = el("div");
-  put(t, box, results);
+  const row = el("div", "search-row"); row.appendChild(box);
+  if (waBridge) {
+    const mic = el("button", "btn mic", "🎤"); mic.setAttribute("aria-label", "Search by voice");
+    mic.onclick = () => dictate(box, mic, true);
+    row.appendChild(mic);
+  }
+  put(t, row, results);
   box.oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch(box.value, results), 450); };
   if (lastQuery) runSearch(lastQuery, results);
   box.focus();
@@ -1431,6 +1442,59 @@ async function waSendText(text) {
 $("waSend").onclick = () => waSendText($("waInput").value);
 $("waInput").addEventListener("keydown", e => { if (e.key === "Enter") waSendText($("waInput").value); });
 $("waBack").onclick = () => { waView = "list"; waChat = null; waRender(); waLoadChats(); };
+
+/* ----- Talk to text: record here, turn into text on the PC (bridge) ----- */
+let dict = null;
+async function toPcm16k(blob) {
+  const ab = await blob.arrayBuffer();
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new Ctx();
+  let buf;
+  try { buf = await ctx.decodeAudioData(ab); } finally { try { ctx.close(); } catch {} }
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration * 16000)), 16000);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+  const f32 = (await off.startRendering()).getChannelData(0);
+  const i16 = new Int16Array(f32.length);
+  for (let i = 0; i < f32.length; i++) { const v = Math.max(-1, Math.min(1, f32[i])); i16[i] = v < 0 ? v * 32768 : v * 32767; }
+  return i16.buffer;
+}
+async function dictate(input, btn, replace = false) {
+  if (dict) { if (dict.rec.state === "recording") dict.rec.stop(); return; }
+  if (!waBridge) { toast("Talk to text uses the bridge on your PC — set it up under WhatsApp → Edit"); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) { toast("This browser can't use the microphone"); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { toast(e && e.name === "NotAllowedError" ? "Microphone access is blocked — allow it for this site" : "Couldn't use the microphone"); return; }
+  const rec = new MediaRecorder(stream), chunks = [], started = Date.now();
+  const d = dict = { rec };
+  rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  rec.onstop = async () => {
+    clearInterval(d.timer); clearTimeout(d.limit);
+    stream.getTracks().forEach(tr => tr.stop());
+    btn.classList.remove("rec"); btn.textContent = "…"; btn.disabled = true;
+    try {
+      const pcm = await toPcm16k(new Blob(chunks, { type: rec.mimeType || "audio/webm" }));
+      let r;
+      try {
+        r = await fetch(waBridge.url + "/api/transcribe", { method: "POST",
+          headers: { Authorization: "Bearer " + waBridge.key, "Content-Type": "application/octet-stream" }, body: pcm });
+      } catch { throw new Error("Can't reach the PC for talk to text"); }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Talk to text didn't work");
+      if (!j.text) toast("Didn't catch that — try again");
+      else {
+        input.value = replace || !input.value.trim() ? j.text : input.value.trim() + " " + j.text;
+        input.dispatchEvent(new Event("input"));
+      }
+    } catch (e) { toast(e.message || "Talk to text didn't work"); }
+    finally { btn.textContent = "🎤"; btn.disabled = false; dict = null; }
+  };
+  rec.start(250);
+  btn.classList.add("rec"); btn.textContent = "● Stop";
+  d.timer = setInterval(() => { btn.textContent = "● " + fmt(Date.now() - started); }, 500);
+  d.limit = setTimeout(() => { if (rec.state === "recording") rec.stop(); }, 45000);
+}
+$("waMic").onclick = () => dictate($("waInput"), $("waMic"));
 
 /* ----- Polling ----- */
 async function waLoadChats() {

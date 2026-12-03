@@ -80,6 +80,27 @@ The bridge runs WhatsApp on your always-on PC, linked to your phone the same way
 - **Reading marks messages as read:** opening a chat marks it as read on your phone too, just like WhatsApp Web.
 - **If the PC can't be reached,** the hub shows a warning and goes back to opening WhatsApp Web, so you can still message.
 
+## Talk to text
+
+Tap **🎤** next to the message box (or the Spotify search box), speak, then tap it again. The PC turns your speech into text and puts it in the box, so you can check it before tapping **Send**. Recordings stop automatically after 45 seconds.
+
+- **The car's microphone:** browser microphone access needs a car with the **AMD Ryzen** screen computer and software **2026.26 or later**. The first time, the car asks for permission; choose **Allow**.
+- **Everything stays on your PC:** the speech is turned into text there, not sent anywhere else.
+- **First start:** the first time the bridge starts with talk to text, it downloads the speech model (about 80 MB) in the background. That takes a minute or two, and `bridge.log` says **"Talk to text ready."** when it's done.
+
+## Updating the bridge
+
+When Claude sends a bridge update, run these in an **administrator PowerShell** window:
+```
+cd C:\CarHubBridge
+powershell -ExecutionPolicy Bypass -File .\restart-bridge.ps1 -Stop
+Invoke-WebRequest https://raw.githubusercontent.com/alfadaz/Tesla-hub/main/bridge/server.js -OutFile server.js
+Invoke-WebRequest https://raw.githubusercontent.com/alfadaz/Tesla-hub/main/bridge/package.json -OutFile package.json
+npm.cmd install
+powershell -ExecutionPolicy Bypass -File .\restart-bridge.ps1
+```
+Your WhatsApp link, password and settings are kept.
+
 ## Looking after it
 
 All of these go in an **administrator PowerShell** window, after typing `cd C:\CarHubBridge`.
