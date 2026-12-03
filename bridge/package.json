@@ -1,0 +1,17 @@
+{
+  "name": "car-hub-whatsapp-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Links WhatsApp on a home PC and serves a small password-protected API to the Car Hub page",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "whatsapp-web.js": "^1.26.0"
+  }
+}

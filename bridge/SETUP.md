@@ -1,0 +1,121 @@
+# WhatsApp bridge – setup guide (Windows)
+
+The bridge runs WhatsApp on your always-on PC, linked to your phone the same way WhatsApp Web is. The Car Hub then shows your chats and sends messages through it, so it never needs to load WhatsApp Web.
+
+**Time needed:** about 20–30 minutes, one time only.
+**You'll need:** the PC, your phone with WhatsApp, and about 500 MB of free disk space.
+
+> **Before you start:** this uses an unofficial WhatsApp tool. That's against WhatsApp's terms, so there's a small risk WhatsApp bans your number. The PC will also hold a copy of your messages, so keep the bridge password private.
+
+---
+
+## Part 1 – Prepare the PC
+
+1. **Stop the PC from sleeping.** Go to **Settings → System → Power** (it may be called **Power & battery**). Set "When plugged in, put my device to sleep after" to **Never**. Turning the screen off is fine.
+2. **Install Node.js.** Go to **nodejs.org**, download the **LTS** version for Windows and run the installer. Keep all the default options; you don't need the optional "tools for native modules".
+
+## Part 2 – Put the bridge files on the PC
+
+3. Download **bridge.zip**, the file Claude sent. Alternatively, on github.com/alfadaz/Tesla-hub, press **Code → Download ZIP** and use the `bridge` folder inside it.
+4. Right-click the zip, choose **Extract All**, and extract it so the files end up in **`C:\CarHubBridge`**. In that folder you should see `server.js`, `package.json`, `start.bat` and the other files.
+
+## Part 3 – Install and link WhatsApp
+
+5. Open **PowerShell**: press Start, type `PowerShell` and open it. Then type:
+   ```
+   cd C:\CarHubBridge
+   npm install
+   ```
+   This takes a few minutes, because it also downloads the browser WhatsApp runs in.
+   *If you see "running scripts is disabled on this system", type `npm.cmd install` instead. Do the same for every `npm` command below.*
+
+6. Start the bridge:
+   ```
+   npm start
+   ```
+   After a short wait, a **QR code** appears in the window. The window also shows a link starting with `http://localhost:3210/pair?key=…`. If the QR code looks squashed, open that link in a browser on the PC instead.
+
+7. On your phone, open **WhatsApp → Settings → Linked devices → Link a device** and scan the QR code.
+
+8. Wait until the window says **"WhatsApp ready as +44…"**. Then find the line **"Bridge password (enter this in the Car Hub): …"**, and write the password down or copy it somewhere safe. It's also saved in `C:\CarHubBridge\config.json`.
+
+9. Press **Ctrl + C** in the window to stop the bridge for now.
+
+## Part 4 – Make it start automatically
+
+10. Open PowerShell **as administrator**: press Start, type `PowerShell`, right-click it and choose **Run as administrator**. Then type:
+    ```
+    cd C:\CarHubBridge
+    powershell -ExecutionPolicy Bypass -File .\install-autostart.ps1
+    ```
+    It should say **"Done. The bridge is running in the background…"**. From now on, it starts whenever Windows starts, even if nobody signs in.
+
+11. Check it's running: open a browser on the PC and go to **http://localhost:3210**. It should say *"Car Hub WhatsApp bridge is running."*
+
+## Part 5 – Let the car reach the PC (Tailscale)
+
+12. Install **Tailscale** from **tailscale.com/download**. Sign in when asked; you can use a Google, Microsoft or GitHub account. It's free.
+13. Click the Tailscale icon by the clock (you may need the **^** arrow to see it). Open **Settings** (or **Preferences**) and turn on **Run unattended**. This keeps Tailscale connected after a restart.
+14. In the **administrator PowerShell** window, type:
+    ```
+    tailscale funnel --bg 3210
+    ```
+    - The first time, it prints a web link asking you to **enable Funnel** (and HTTPS). Open the link, approve, then run the same command again.
+    - It then shows an address like **`https://your-pc.tailabc123.ts.net/`**. That's your bridge address, so copy it.
+15. Test it from your phone **with Wi-Fi turned off**: open that address in a browser. It should say *"Car Hub WhatsApp bridge is running."*
+
+## Part 6 – Connect the Car Hub
+
+16. In the car, open the hub. In the WhatsApp panel, tap **Edit**.
+17. Under **WhatsApp bridge**, enter the **address** from step 14 and the **password** from step 8, then tap **Test & save**. It should say **"✅ Connected as +44…"**.
+18. Tap **Done**. The panel now shows your recent chats.
+
+---
+
+## Using it
+
+- **Open a chat:** tap any chat, or one of your favourite contacts.
+- **Quick replies:** tap a quick-reply button **twice** to send it. The first tap gets it ready; the second tap sends it. This stops accidental sends.
+- **Type a message:** use the box at the bottom and press **Send** or **Enter**.
+- **Reading marks messages as read:** opening a chat marks it as read on your phone too, just like WhatsApp Web.
+- **If the PC can't be reached,** the hub shows a warning and goes back to opening WhatsApp Web, so you can still message.
+
+## Looking after it
+
+All of these go in an **administrator PowerShell** window, after typing `cd C:\CarHubBridge`.
+
+| To… | Type |
+|---|---|
+| Restart the bridge | `powershell -ExecutionPolicy Bypass -File .\restart-bridge.ps1` |
+| Stop it (it starts again with Windows) | `powershell -ExecutionPolicy Bypass -File .\restart-bridge.ps1 -Stop` |
+| Remove it completely | `powershell -ExecutionPolicy Bypass -File .\restart-bridge.ps1 -Uninstall`, then `tailscale funnel reset` |
+| See what it's doing | open `C:\CarHubBridge\bridge.log` in Notepad |
+
+## If something goes wrong
+
+**The hub says "Can't reach the PC"**
+- Check the PC is on and awake, and that Tailscale says it's connected.
+- In an administrator PowerShell window, run `tailscale funnel status`. It should list port 3210. If it doesn't, run `tailscale funnel --bg 3210` again.
+- Open http://localhost:3210 on the PC. If it doesn't load, run the restart command above.
+
+**The hub says WhatsApp "needs linking"**
+WhatsApp unlinks devices if your phone has been offline for about two weeks, or if you remove the PC under Linked devices. To link it again:
+1. Run `restart-bridge.ps1 -Stop`.
+2. Run `npm start` and scan the QR code.
+3. Press Ctrl + C once it says "ready".
+4. Run `restart-bridge.ps1`.
+
+**It stopped working after a WhatsApp update**
+WhatsApp sometimes changes things that the tool depends on. Update the tool:
+1. Run `restart-bridge.ps1 -Stop`.
+2. Run `npm update`.
+3. Run `restart-bridge.ps1`.
+
+If that doesn't fix it, ask Claude and include the last part of `bridge.log`.
+
+**You want a new password**
+1. Run `restart-bridge.ps1 -Stop`.
+2. Delete `config.json`.
+3. Run `restart-bridge.ps1`.
+
+A new password then appears near the end of `bridge.log`. Enter it in the hub under Edit.

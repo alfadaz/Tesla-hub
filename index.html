@@ -164,6 +164,35 @@
   .del { width: 44px; height: 44px; border-radius: 50%; border: none; background: #3a2226; color: #ff8a8a; font-size: 18px; cursor: pointer; flex-shrink: 0; }
   .add-form { display: flex; gap: 10px; flex-wrap: wrap; }
   .add-form input { flex: 1 1 160px; width: auto; }
+  .badge-n { background: #25d366; color: #000; font-size: 14px; font-weight: 800; border-radius: 12px; padding: 2px 9px; }
+  .dot.off { background: var(--muted) !important; }
+  .wa-row { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-radius: 12px; cursor: pointer; }
+  .wa-row:active { background: var(--panel2); }
+  .wa-row .avatar { width: 52px; height: 52px; font-size: 20px; flex-shrink: 0; }
+  .wa-row .txt { flex: 1; min-width: 0; }
+  .wa-row .t { font-size: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wa-row .s { font-size: 15px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+  .wa-row .side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: 13px; color: var(--muted); }
+  .wa-row.unread .s { color: var(--text); }
+  .wa-row.unread .side .time { color: #25d366; }
+  .wa-chat-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .wa-chat-head .btn { padding: 10px 16px; }
+  .wa-chat-name { font-size: 21px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wa-msgs { height: 42vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 6px 2px;
+    background: #111418; border-radius: 14px; padding: 12px; }
+  .bubble { max-width: 82%; padding: 10px 14px; border-radius: 16px; font-size: 18px; line-height: 1.35;
+    background: var(--panel2); align-self: flex-start; white-space: pre-wrap; word-wrap: break-word; user-select: text; }
+  .bubble.me { background: #144d37; align-self: flex-end; }
+  .bubble .who { font-size: 13px; font-weight: 700; color: #53bdeb; margin-bottom: 2px; }
+  .bubble .when { font-size: 12px; color: var(--muted); margin-top: 4px; text-align: right; }
+  .day { align-self: center; font-size: 13px; color: var(--muted); background: var(--panel2); padding: 4px 12px; border-radius: 10px; }
+  body.wa-chatting .tiles { display: none; }
+  body.wa-chatting .wa-msgs { height: max(240px, calc(100vh - 470px)); }
+  .wa-quick { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; }
+  .wa-quick .chip { white-space: nowrap; padding: 12px 16px; font-size: 17px; flex-shrink: 0; }
+  .wa-quick .chip.armed { background: #25d366; color: #000; font-weight: 700; }
+  .wa-compose { display: flex; gap: 10px; }
+  .wa-compose input { flex: 1; }
   .codebox { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px;
     font-family: ui-monospace, Menlo, monospace; font-size: 14px; word-break: break-all; user-select: all;
     max-height: 120px; overflow-y: auto; color: var(--text); }
@@ -180,15 +209,42 @@
 
   <div class="wa" id="wa">
     <div class="wa-head">
-      <h2><span class="dot"></span> WhatsApp</h2>
+      <h2><span class="dot" id="waDot"></span> WhatsApp <span class="badge-n hidden" id="waUnread"></span></h2>
       <button class="btn" id="waEditBtn">Edit</button>
     </div>
+    <div class="msg hidden" id="waStatus"></div>
     <div id="waMain">
       <div class="contacts" id="waContacts"></div>
       <div class="replies hidden" id="waReplies" style="margin-top:14px"></div>
+      <div class="list hidden" id="waChats"></div>
+    </div>
+    <div id="waChat" class="hidden">
+      <div class="wa-chat-head">
+        <button class="btn" id="waBack">←</button>
+        <div class="wa-chat-name" id="waChatName"></div>
+      </div>
+      <div class="wa-msgs" id="waMsgs"></div>
+      <div class="wa-quick" id="waQuick"></div>
+      <div class="wa-compose">
+        <input type="text" id="waInput" placeholder="Type a message" autocomplete="off">
+        <button class="btn primary" id="waSend">Send</button>
+      </div>
     </div>
     <div id="waEdit" class="hidden">
-      <div class="section-h" style="margin-top:0">Favourite contacts</div>
+      <div class="section-h" style="margin-top:0">WhatsApp bridge (your home PC)</div>
+      <p class="msg" style="margin-top:0">Enter the address and password from the bridge setup on your PC.
+        Leave empty to use WhatsApp Web shortcuts instead.</p>
+      <div class="add-form">
+        <input type="text" id="waBridgeUrl" placeholder="https://your-pc.tailxxxx.ts.net" autocomplete="off">
+        <input type="text" id="waBridgeKey" placeholder="Bridge password" autocomplete="off">
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary" id="waBridgeSave">Test &amp; save</button>
+        <button class="btn" id="waBridgeClear">Remove</button>
+      </div>
+      <div class="msg" id="waBridgeMsg" style="margin-top:8px"></div>
+
+      <div class="section-h">Favourite contacts</div>
       <div id="waEditContacts"></div>
       <div class="add-form" style="margin-top:10px">
         <input type="text" id="waName" placeholder="Name" autocomplete="off">
@@ -1076,25 +1132,76 @@ function normPhone(p) {
 }
 const waUrl = (phone, text) => "https://web.whatsapp.com/send?phone=" + phone + (text ? "&text=" + encodeURIComponent(text) : "");
 
-function waRender() {
-  $("waMain").classList.toggle("hidden", waEditing);
-  $("waEdit").classList.toggle("hidden", !waEditing);
-  $("waEditBtn").textContent = waEditing ? "Done" : "Edit";
+/* ---------- WhatsApp bridge (home PC) ---------- */
+let waBridge = waLoad("wa_bridge", null);         // { url, key }
+let waOnline = false, waTried = false, waStatusMsg = "";
+let waChatsData = [], waView = "list", waChat = null, waLastSig = "", waArmed = null;
+const waLive = () => !!waBridge && waOnline;
 
+async function bridge(path, method = "GET", body, cfg = waBridge) {
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 10000);
+  let r;
+  try {
+    r = await fetch(cfg.url + path, {
+      method, signal: ctl.signal,
+      headers: { Authorization: "Bearer " + cfg.key, ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch { throw new Error("Can't reach the PC — check it's on and the address is right"); }
+  finally { clearTimeout(timer); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || ("Bridge error " + r.status)); e.status = r.status; throw e; }
+  return j;
+}
+
+function waWhen(ts) {
+  const d = new Date(ts * 1000), now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return "Yesterday";
+  if (now - d < 6 * 864e5) return d.toLocaleDateString([], { weekday: "short" });
+  return d.toLocaleDateString([], { day: "numeric", month: "short" });
+}
+function waAvatar(name, i) {
+  const av = el("div", "avatar", ((name || "?").trim()[0] || "?").toUpperCase());
+  av.style.background = AV_COLORS[Math.abs(i) % AV_COLORS.length];
+  return av;
+}
+const hashStr = s => [...(s || "")].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0);
+
+function waRender() {
+  const inChat = waView === "chat" && waLive();
+  $("waMain").classList.toggle("hidden", waEditing || inChat);
+  $("waChat").classList.toggle("hidden", waEditing || !inChat);
+  $("waEdit").classList.toggle("hidden", !waEditing);
+  document.body.classList.toggle("wa-chatting", inChat && !waEditing);
+  $("waEditBtn").textContent = waEditing ? "Done" : "Edit";
+  $("waDot").classList.toggle("off", !!waBridge && !waOnline);
+
+  const unread = waLive() ? waChatsData.reduce((n, c) => n + (c.unread || 0), 0) : 0;
+  $("waUnread").textContent = unread; $("waUnread").classList.toggle("hidden", !unread);
+
+  const showStatus = !!waBridge && waTried && !waOnline && !waEditing;
+  $("waStatus").classList.toggle("hidden", !showStatus);
+  $("waStatus").textContent = showStatus ? "⚠ " + waStatusMsg + ". Using WhatsApp Web shortcuts for now." : "";
+
+  // Favourite contacts
   const box = $("waContacts"); box.replaceChildren();
-  if (!waContacts.length) box.appendChild(el("div", "msg", "Tap Edit to add your favourite contacts."));
+  if (!waContacts.length && !waLive()) box.appendChild(el("div", "msg", "Tap Edit to add your favourite contacts."));
   waContacts.forEach((c, i) => {
     const b = el("button", "contact" + (waSelected === i ? " sel" : ""));
-    const av = el("div", "avatar", (c.name.trim()[0] || "?").toUpperCase());
-    av.style.background = AV_COLORS[i % AV_COLORS.length];
-    b.append(av, el("span", null, c.name));
-    b.onclick = () => { waSelected = waSelected === i ? null : i; waRender(); };
+    b.append(waAvatar(c.name, i), el("span", null, c.name));
+    b.onclick = () => {
+      if (waLive()) return waOpenChat("tel:" + c.phone, c.name);
+      waSelected = waSelected === i ? null : i; waRender();
+    };
     box.appendChild(b);
   });
 
+  // Without the bridge: quick replies open WhatsApp Web with the message ready
   const rep = $("waReplies"); rep.replaceChildren();
-  rep.classList.toggle("hidden", waSelected == null);
-  if (waSelected != null && waContacts[waSelected]) {
+  rep.classList.toggle("hidden", waSelected == null || waLive());
+  if (waSelected != null && waContacts[waSelected] && !waLive()) {
     const c = waContacts[waSelected];
     rep.appendChild(el("div", "section-h", "Message " + c.name));
     const open = el("button", "chip open", "Open chat with " + c.name);
@@ -1107,6 +1214,26 @@ function waRender() {
     });
   }
 
+  // With the bridge: recent chats
+  const list = $("waChats"); list.replaceChildren();
+  list.classList.toggle("hidden", !waLive());
+  if (waLive()) {
+    if (waContacts.length) list.appendChild(el("div", "section-h", "Recent chats"));
+    waChatsData.slice(0, 15).forEach(c => {
+      const r = el("div", "wa-row" + (c.unread ? " unread" : ""));
+      const tx = el("div", "txt");
+      const last = c.last ? (c.last.fromMe ? "You: " : "") + (c.last.text || "") : "";
+      tx.append(el("div", "t", (c.pinned ? "📌 " : "") + c.name), el("div", "s", last));
+      const side = el("div", "side"); side.appendChild(el("span", "time", c.ts ? waWhen(c.ts) : ""));
+      if (c.unread) side.appendChild(el("span", "badge-n", String(c.unread)));
+      r.append(waAvatar(c.name, hashStr(c.id)), tx, side);
+      r.onclick = () => waOpenChat(c.id, c.name);
+      list.appendChild(r);
+    });
+    if (!waChatsData.length) list.appendChild(el("div", "msg", "No chats yet."));
+  }
+
+  // Edit lists
   const ec = $("waEditContacts"); ec.replaceChildren();
   waContacts.forEach((c, i) => {
     const r = el("div", "edit-row");
@@ -1124,7 +1251,122 @@ function waRender() {
   });
 }
 
-$("waEditBtn").onclick = () => { waEditing = !waEditing; waSelected = null; waRender(); };
+/* ----- Chat view ----- */
+async function waOpenChat(id, name) {
+  waView = "chat"; waChat = { id, name }; waLastSig = ""; waSelected = null;
+  $("waChatName").textContent = name || "";
+  $("waMsgs").replaceChildren(el("div", "msg", "Loading…"));
+  $("waInput").value = "";
+  waRenderQuick(); waRender();
+  await waLoadMsgs(true);
+  if (waChat) bridge("/api/chats/" + encodeURIComponent(waChat.id) + "/read", "POST").catch(() => {});
+}
+
+async function waLoadMsgs(forceScroll) {
+  const chat = waChat; if (!chat) return;
+  try {
+    const d = await bridge("/api/chats/" + encodeURIComponent(chat.id) + "/messages?limit=40");
+    if (waChat !== chat) return;
+    if (d.id) chat.id = d.id;
+    if (!chat.name) { chat.name = d.name; $("waChatName").textContent = d.name; }
+    const msgs = d.messages || [];
+    const sig = msgs.length + ":" + (msgs.length ? msgs[msgs.length - 1].id + msgs[msgs.length - 1].ack : "");
+    if (sig === waLastSig) return;
+    waLastSig = sig;
+    const box = $("waMsgs");
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    const nodes = []; let lastDay = "";
+    msgs.forEach(m => {
+      const day = new Date(m.ts * 1000).toDateString();
+      if (day !== lastDay) { lastDay = day; nodes.push(el("div", "day", waWhen(m.ts).includes(":") ? "Today" : waWhen(m.ts))); }
+      const b = el("div", "bubble" + (m.fromMe ? " me" : ""));
+      if (m.author) b.appendChild(el("div", "who", m.author));
+      b.appendChild(document.createTextNode(m.text));
+      const time = new Date(m.ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      b.appendChild(el("div", "when", time + (m.fromMe ? (m.ack >= 3 ? " ✓✓ read" : m.ack >= 2 ? " ✓✓" : m.ack >= 1 ? " ✓" : " 🕓") : "")));
+      nodes.push(b);
+    });
+    if (!nodes.length) nodes.push(el("div", "msg", "No messages yet. Say hello below."));
+    box.replaceChildren(...nodes);
+    if (forceScroll || nearBottom) box.scrollTop = box.scrollHeight;
+  } catch (e) {
+    if (waChat === chat && !waLastSig) $("waMsgs").replaceChildren(el("div", "msg", e.message));
+  }
+}
+
+function waRenderQuick() {
+  const q = $("waQuick"); q.replaceChildren(); waArmed = null;
+  waReplies.forEach(t => {
+    const ch = el("button", "chip", t);
+    ch.onclick = () => {
+      if (waArmed === ch) { waArmed = null; ch.textContent = t; ch.classList.remove("armed"); return waSendText(t); }
+      if (waArmed) { waArmed.textContent = waArmed.dataset.t; waArmed.classList.remove("armed"); }
+      waArmed = ch; ch.dataset.t = t; ch.textContent = "Tap again to send: " + t; ch.classList.add("armed");
+      setTimeout(() => { if (waArmed === ch) { waArmed = null; ch.textContent = t; ch.classList.remove("armed"); } }, 3500);
+    };
+    q.appendChild(ch);
+  });
+}
+
+async function waSendText(text) {
+  text = (text || "").trim(); if (!text || !waChat) return;
+  $("waSend").disabled = true;
+  try {
+    await bridge("/api/chats/" + encodeURIComponent(waChat.id) + "/send", "POST", { text });
+    toast("Sent to " + (waChat.name || "chat"));
+    if ($("waInput").value.trim() === text) $("waInput").value = "";
+    setTimeout(() => waLoadMsgs(true), 700);
+  } catch (e) { toast(e.message); }
+  finally { $("waSend").disabled = false; }
+}
+$("waSend").onclick = () => waSendText($("waInput").value);
+$("waInput").addEventListener("keydown", e => { if (e.key === "Enter") waSendText($("waInput").value); });
+$("waBack").onclick = () => { waView = "list"; waChat = null; waRender(); waLoadChats(); };
+
+/* ----- Polling ----- */
+async function waLoadChats() {
+  if (!waBridge) return;
+  try { const d = await bridge("/api/chats"); waChatsData = d.chats || []; waOnline = true; waStatusMsg = ""; }
+  catch (e) { waOnline = false; waStatusMsg = e.message; }
+  waTried = true;
+  if (!waEditing) waRender();
+}
+setInterval(() => {
+  if (!waBridge || document.hidden || waEditing) return;
+  waLoadChats();
+  if (waView === "chat" && waOnline) waLoadMsgs(false);
+}, 5000);
+
+/* ----- Bridge settings ----- */
+$("waBridgeSave").onclick = async () => {
+  let url = $("waBridgeUrl").value.trim().replace(/\/+$/, "");
+  const key = $("waBridgeKey").value.trim();
+  if (!url || !key) { $("waBridgeMsg").textContent = "Enter both the address and the password."; return; }
+  if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+  $("waBridgeMsg").textContent = "Testing…";
+  try {
+    const s = await bridge("/api/status", "GET", null, { url, key });
+    waBridge = { url, key }; store.set("wa_bridge", JSON.stringify(waBridge));
+    $("waBridgeMsg").textContent = s.state === "ready"
+      ? "✅ Connected" + (s.me ? " as +" + s.me : "") + ". Saved."
+      : "Saved, but WhatsApp on the PC isn't ready yet (" + s.state + ").";
+    waLoadChats();
+  } catch (e) {
+    $("waBridgeMsg").textContent = e.status === 401 ? "The password is wrong." : "Couldn't connect: " + e.message;
+  }
+};
+$("waBridgeClear").onclick = () => {
+  waBridge = null; waOnline = false; waTried = false; waChatsData = []; waView = "list"; waChat = null;
+  store.del("wa_bridge"); $("waBridgeUrl").value = ""; $("waBridgeKey").value = "";
+  $("waBridgeMsg").textContent = "Bridge removed. Using WhatsApp Web shortcuts.";
+  waRender();
+};
+if (waBridge) { $("waBridgeUrl").value = waBridge.url; $("waBridgeKey").value = waBridge.key; }
+
+$("waEditBtn").onclick = () => {
+  waEditing = !waEditing; waSelected = null; waRender();
+  if (!waEditing) { waRenderQuick(); waLoadChats(); }
+};
 $("waAddContact").onclick = () => {
   const name = $("waName").value.trim(), phone = normPhone($("waPhone").value);
   if (!name || phone.length < 8) { toast("Enter a name and a full mobile number"); return; }
@@ -1178,7 +1420,7 @@ $("waCopyBm").onclick = async () => {
   try { await navigator.clipboard.writeText(BOOKMARKLET); toast("Bookmarklet copied"); }
   catch { toast("Couldn't copy here — select the text in the box instead"); }
 };
-waRender();
+waRender(); waLoadChats();
 
 /* ---------- Startup ---------- */
 (async function init() {
