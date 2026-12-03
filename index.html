@@ -379,10 +379,11 @@
       <button class="cbtn small" id="repeat" aria-label="Repeat">🔁<span class="badge" id="repBadge"></span></button>
       <button class="cbtn small" id="like" aria-label="Save to Liked Songs">♡</button>
     </div>
-    <div class="vol">
+    <div class="vol" id="volRow">
       <span>🔈</span><input type="range" id="vol" min="0" max="100" value="50"><span>🔊</span>
       <div class="presets" id="presets"></div>
     </div>
+    <div class="msg hidden" id="volNote" style="text-align:center">🔊 Use the car's volume control for this player</div>
 
     <div class="tabs" id="tabs">
       <button class="tab active" data-tab="home">Home</button>
@@ -639,6 +640,7 @@ async function getMe() { if (!meCache) meCache = await api("/me"); return meCach
 
 /* ---------- Player state ---------- */
 let state = null, volTimer = null, dragging = false, likedCurrent = false, lastTrackId = null;
+const canChangeVolume = () => !!state?.device && state.device.supports_volume !== false && state.device.volume_percent != null;
 const isEpisode = () => state?.currently_playing_type === "episode" || state?.item?.type === "episode";
 
 async function refresh() {
@@ -679,6 +681,11 @@ function render() {
   $("repeat").classList.toggle("on", rep !== "off");
   $("repBadge").textContent = rep === "track" ? "1" : "";
   if (!dragging && state?.device?.volume_percent != null) $("vol").value = state.device.volume_percent;
+  // Some players (like the car's own) don't let apps change the volume: hide controls that can't work
+  const canVol = canChangeVolume();
+  $("volRow").classList.toggle("hidden", !!state?.device && !canVol);
+  $("volNote").classList.toggle("hidden", !state?.device || canVol);
+  $("fsPresets").classList.toggle("hidden", !!state?.device && !canVol);
   $("like").style.visibility = ep ? "hidden" : "visible";
 
   // Podcasts/audiobooks: skip back 15s / forward 30s instead of prev/next
@@ -1634,7 +1641,7 @@ function waCheckNew(chats) {
 }
 
 /* ----- New-message banner: 5 seconds, tap to hear it ----- */
-let bnTimer = null, bnItem = null, bnSpeaking = false, duckedFrom = null;
+let bnTimer = null, bnItem = null, bnSpeaking = false;
 const bnWho = c => c.isGroup && c.last && c.last.author ? c.last.author + " · " + c.name : c.name;
 function showBanner(c) {
   if (bnSpeaking) return;
@@ -1698,18 +1705,25 @@ async function speakText(text) {
     u.onend = u.onerror = res; speechSynthesis.cancel(); speechSynthesis.speak(u); setTimeout(res, 60000);
   });
 }
-// Turn Spotify down while reading, then back up
+// While reading: turn Spotify down if the player allows it, otherwise pause it; then restore
+let duckMode = null;
 async function duckSpotify() {
-  const v = state && state.device ? state.device.volume_percent : null;
-  if (state && state.is_playing && v != null && v > 20) {
-    duckedFrom = v;
-    try { await api("/me/player/volume?volume_percent=" + Math.round(v * 0.35), "PUT"); } catch { duckedFrom = null; }
+  duckMode = null;
+  if (!state || !state.is_playing) return;
+  const v = state.device ? state.device.volume_percent : null;
+  if (canChangeVolume() && v > 20) {
+    try { await api("/me/player/volume?volume_percent=" + Math.round(v * 0.35), "PUT"); duckMode = { vol: v }; return; } catch {}
   }
+  try { await api("/me/player/pause", "PUT"); duckMode = { paused: true }; await new Promise(r => setTimeout(r, 300)); } catch {}
 }
 async function unduckSpotify() {
-  if (duckedFrom == null) return;
-  const v = duckedFrom; duckedFrom = null;
-  try { await api("/me/player/volume?volume_percent=" + v, "PUT"); } catch {}
+  const m = duckMode; duckMode = null;
+  if (!m) return;
+  try {
+    if (m.vol != null) await api("/me/player/volume?volume_percent=" + m.vol, "PUT");
+    else if (m.paused) await playOn();
+  } catch {}
+  setTimeout(refresh, 600);
 }
 
 function waSoundRender() { $("waSoundBtn").textContent = waSound ? "🔔" : "🔕"; }
