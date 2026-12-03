@@ -132,7 +132,10 @@ function textOf(m) {
   const d = m._data || {};
   let extra = d.caption || '';
   if (!extra && ['image', 'video'].includes(m.type) && m.body && !looksLikeData(m.body)) extra = m.body;
-  if (m.type === 'document') extra = d.filename || extra;
+  if (m.type === 'document') {
+    const cap = captionOf(m);
+    return '📄 ' + (d.filename || 'Document') + (cap ? ': ' + cap : '');
+  }
   return extra ? label + ': ' + extra : label;
 }
 
@@ -187,7 +190,7 @@ async function authorName(m) {
   return name;
 }
 
-const MEDIA_TYPES = new Set(['image', 'video', 'ptt', 'audio', 'sticker', 'gif']);
+const MEDIA_TYPES = new Set(['image', 'video', 'ptt', 'audio', 'sticker', 'gif', 'document']);
 function thumbOf(m) {
   const d = m._data || {};
   for (const s of [d.body, m.body, d.thumbnail]) {
@@ -199,6 +202,7 @@ function captionOf(m) {
   const d = m._data || {};
   if (d.caption) return d.caption;
   if (['image', 'video'].includes(m.type) && m.body && !looksLikeData(m.body)) return m.body;
+  if (m.type === 'document' && m.body && !looksLikeData(m.body) && m.body !== d.filename) return m.body;
   return '';
 }
 
@@ -235,7 +239,10 @@ async function getMessages(rawId, limit, withThumbs) {
       media,
       caption: media ? captionOf(m) : undefined,
       duration: media && d.duration ? Number(d.duration) || null : undefined,
-      thumb: media && withThumbs ? thumbOf(m) : undefined,
+      thumb: media && media !== 'document' && withThumbs ? thumbOf(m) : undefined,
+      filename: media === 'document' ? (d.filename || 'Document') : undefined,
+      mime: media === 'document' ? (d.mimetype || '') : undefined,
+      size: media === 'document' ? (Number(d.size) || null) : undefined,
     });
   }
   return { id: chat.id._serialized, name: chat.name || chat.id.user, isGroup: !!chat.isGroup, messages: out };

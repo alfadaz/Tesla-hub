@@ -195,6 +195,12 @@
   body.wa-chatting .wa-msgs { height: max(240px, calc(100vh - 470px)); }
   .wa-quick { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; scrollbar-width: none; }
   .wa-quick::-webkit-scrollbar { display: none; }
+  .doc-box { display: flex; align-items: center; gap: 12px; background: rgba(0,0,0,.25); border-radius: 12px; padding: 10px 14px;
+    margin-bottom: 6px; cursor: pointer; min-width: 220px; }
+  .doc-box .doc-icon { font-size: 30px; }
+  .doc-box .txt { min-width: 0; }
+  .doc-box .t { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 360px; }
+  .doc-box .s { font-size: 13px; color: var(--muted); margin-top: 2px; }
   .media-box { position: relative; width: 240px; max-width: 100%; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden;
     background: #0b0d10; display: grid; place-items: center; cursor: pointer; margin-bottom: 6px; }
   .media-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -1466,6 +1472,7 @@ async function waLoadMsgs(forceScroll) {
       const b = el("div", "bubble" + (m.fromMe ? " me" : ""));
       if (m.author) b.appendChild(el("div", "who", m.author));
       if (m.media === "ptt" || m.media === "audio") b.appendChild(waVoiceBtn(m));
+      else if (m.media === "document") b.appendChild(waDocBox(m));
       else if (m.media) b.appendChild(waMediaBox(m));
       b.appendChild(document.createTextNode(m.media ? (m.caption || "") : m.text));
       const time = new Date(m.ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -1507,6 +1514,28 @@ async function bridgeBlob(path) {
 function waMediaUrl(id) {
   if (!waBlobs.has(id)) waBlobs.set(id, bridgeBlob("/api/media/" + encodeURIComponent(id)).catch(e => { waBlobs.delete(id); throw e; }));
   return waBlobs.get(id);
+}
+function waDocBox(m) {
+  const box = el("div", "doc-box");
+  const kb = m.size ? (m.size > 1048576 ? (m.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(m.size / 1024)) + " KB") : "";
+  const ext = ((m.filename || "").split(".").pop() || "").toUpperCase();
+  const tx = el("div", "txt");
+  tx.append(el("div", "t", m.filename || "Document"), el("div", "s", [ext, kb].filter(Boolean).join(" · ")));
+  box.append(el("span", "doc-icon", "📄"), tx);
+  box.onclick = async e => {
+    e.stopPropagation();
+    if (!/pdf/i.test(m.mime || "") && !/\.pdf$/i.test(m.filename || "")) { toast("Open this document on your phone"); return; }
+    const tok = ++viewerTok;
+    $("viewer").classList.remove("hidden");
+    $("viewerBody").replaceChildren(el("div", "msg", "Loading document…"));
+    try {
+      const u = await waMediaUrl(m.id);
+      if (tok !== viewerTok) return;
+      const f = el("iframe"); f.src = u; f.style.cssText = "width:90vw;height:84vh;border:0;border-radius:12px;background:#fff";
+      $("viewerBody").replaceChildren(f);
+    } catch (err) { if (tok === viewerTok) $("viewerBody").replaceChildren(el("div", "msg", err.message)); }
+  };
+  return box;
 }
 function waMediaBox(m) {
   const box = el("div", "media-box" + (m.media === "sticker" ? " sticker" : ""));
@@ -1737,7 +1766,7 @@ $("bnOpen").onclick = e => {
   if (c) { setPane("wa"); waOpenChat(c.id, c.name); }
 };
 
-const forSpeech = t => String(t || "").replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{1F1E6}-\u{1F1FF}\u{FE0F}\u{200D}]/gu, "").replace(/\s+/g, " ").trim();
+const forSpeech = t => String(t || "").replace(/\b([\w-]+)\.(docx?|pdf|xlsx?|pptx?|txt|csv|zip|rtf|odt)\b/gi, (x, n) => n.replace(/[_-]+/g, " ")).replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{1F1E6}-\u{1F1FF}\u{FE0F}\u{200D}]/gu, "").replace(/\s+/g, " ").trim();
 async function readAloud(c) {
   clearTimeout(bnTimer);
   bnSpeaking = true;
