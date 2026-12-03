@@ -216,6 +216,21 @@
     font-family: ui-monospace, Menlo, monospace; font-size: 14px; word-break: break-all; user-select: all;
     max-height: 120px; overflow-y: auto; color: var(--text); }
 
+  /* New-message banner */
+  .banner { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); width: min(760px, 94vw); z-index: 80;
+    background: #18241d; border: 2px solid #25d366; border-radius: 20px; padding: 16px 18px 20px; display: flex;
+    align-items: center; gap: 16px; box-shadow: 0 16px 50px rgba(0,0,0,.6); cursor: pointer; overflow: hidden;
+    animation: bnIn .25s ease-out; }
+  @keyframes bnIn { from { transform: translate(-50%, -30px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+  .banner .avatar { width: 60px; height: 60px; font-size: 24px; flex-shrink: 0; }
+  .bn-txt { flex: 1; min-width: 0; }
+  .bn-from { font-size: 20px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bn-msg { font-size: 19px; color: var(--text); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bn-hint { font-size: 15px; color: #25d366; margin-top: 4px; font-weight: 700; }
+  .banner .btn { flex-shrink: 0; padding: 14px 20px; }
+  .bn-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(255,255,255,.08); }
+  .bn-bar > div { height: 100%; width: 100%; background: #25d366; }
+
   /* ---------- Compact layout (narrow browser, e.g. while driving): one panel + switcher ---------- */
   .switcher { display: none; }
   @media (max-width: 1300px) {
@@ -413,6 +428,17 @@
 <div class="viewer hidden" id="viewer">
   <button class="btn fs-close" id="viewerClose">✕ Close</button>
   <div id="viewerBody"></div>
+</div>
+
+<div class="banner hidden" id="banner" role="button" aria-label="New message — tap to hear it">
+  <div class="avatar" id="bnAv"></div>
+  <div class="bn-txt">
+    <div class="bn-from" id="bnFrom"></div>
+    <div class="bn-msg" id="bnMsg"></div>
+    <div class="bn-hint" id="bnHint">🔊 Tap to hear it</div>
+  </div>
+  <button class="btn" id="bnOpen">Open</button>
+  <div class="bn-bar"><div id="bnProg"></div></div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -1593,14 +1619,99 @@ function chime() {
 }
 function waCheckNew(chats) {
   if (!waSeen) { waSeen = new Map(chats.map(c => [c.id, c.ts || 0])); return; }   // first load: no sound
-  let fresh = false;
+  const fresh = [];
   chats.forEach(c => {
     const prev = waSeen.get(c.id) || 0;
-    if ((c.ts || 0) > prev && c.last && !c.last.fromMe && !c.muted) fresh = true;
+    if ((c.ts || 0) > prev && c.last && !c.last.fromMe && !c.muted) fresh.push(c);
     waSeen.set(c.id, Math.max(prev, c.ts || 0));
   });
-  if (fresh && waSound) chime();
+  if (!fresh.length) return;
+  if (waSound) chime();
+  // Banner for the newest one, unless that chat is already open on screen
+  const newest = fresh.sort((a, b) => (b.ts || 0) - (a.ts || 0))[0];
+  const openOnScreen = waView === "chat" && waChat && waChat.id === newest.id && document.body.classList.contains("show-wa");
+  if (!openOnScreen) showBanner(newest);
 }
+
+/* ----- New-message banner: 5 seconds, tap to hear it ----- */
+let bnTimer = null, bnItem = null, bnSpeaking = false, duckedFrom = null;
+const bnWho = c => c.isGroup && c.last && c.last.author ? c.last.author + " · " + c.name : c.name;
+function showBanner(c) {
+  if (bnSpeaking) return;
+  bnItem = c;
+  const av = waAvatar(c.name, hashStr(c.id));
+  $("bnAv").replaceWith(av); av.id = "bnAv";
+  $("bnFrom").textContent = bnWho(c);
+  $("bnMsg").textContent = c.last.text || "";
+  $("bnHint").textContent = "🔊 Tap to hear it";
+  $("banner").classList.remove("hidden");
+  const bar = $("bnProg");
+  bar.style.transition = "none"; bar.style.width = "100%"; void bar.offsetWidth;
+  bar.style.transition = "width 5s linear"; bar.style.width = "0%";
+  clearTimeout(bnTimer); bnTimer = setTimeout(hideBanner, 5000);
+}
+function hideBanner() { if (!bnSpeaking) $("banner").classList.add("hidden"); }
+$("banner").onclick = () => { if (bnItem && !bnSpeaking) readAloud(bnItem); };
+$("bnOpen").onclick = e => {
+  e.stopPropagation(); const c = bnItem; bnSpeaking = false; hideBanner();
+  if (c) { setPane("wa"); waOpenChat(c.id, c.name); }
+};
+
+const forSpeech = t => String(t || "").replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "").replace(/\s+/g, " ").trim();
+async function readAloud(c) {
+  clearTimeout(bnTimer);
+  bnSpeaking = true;
+  $("bnHint").textContent = "🔊 Reading…";
+  const bar = $("bnProg"); bar.style.transition = "none"; bar.style.width = "100%";
+  const who = c.isGroup && c.last.author ? c.last.author + " in " + c.name : c.name;
+  const text = forSpeech(who) + " says: " + (forSpeech(c.last.text) || "a message");
+  await duckSpotify();
+  try { await speakText(text); }
+  catch (e) { toast(e.message); }
+  finally {
+    await unduckSpotify();
+    bnSpeaking = false;
+    $("bnHint").textContent = "🔊 Tap to hear it again";
+    bnTimer = setTimeout(hideBanner, 3000);
+  }
+}
+// Prefer the PC's Windows voice (works in the car); fall back to the browser's own voices
+async function speakText(text) {
+  if (waBridge) {
+    try {
+      const r = await fetch(waBridge.url + "/api/speak", { method: "POST",
+        headers: { Authorization: "Bearer " + waBridge.key, "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+      if (r.ok) {
+        const url = URL.createObjectURL(await r.blob());
+        const a = new Audio(url);
+        await new Promise(res => { a.onended = a.onerror = res; a.play().catch(res); setTimeout(res, 60000); });
+        URL.revokeObjectURL(url);
+        return;
+      }
+    } catch {}
+  }
+  const vs = "speechSynthesis" in window ? speechSynthesis.getVoices() : [];
+  if (!vs.length) throw new Error("Couldn't read the message aloud");
+  const v = vs.find(x => x.lang === "en-GB") || vs.find(x => (x.lang || "").startsWith("en")) || vs[0];
+  await new Promise(res => {
+    const u = new SpeechSynthesisUtterance(text); u.voice = v; u.lang = v.lang;
+    u.onend = u.onerror = res; speechSynthesis.cancel(); speechSynthesis.speak(u); setTimeout(res, 60000);
+  });
+}
+// Turn Spotify down while reading, then back up
+async function duckSpotify() {
+  const v = state && state.device ? state.device.volume_percent : null;
+  if (state && state.is_playing && v != null && v > 20) {
+    duckedFrom = v;
+    try { await api("/me/player/volume?volume_percent=" + Math.round(v * 0.35), "PUT"); } catch { duckedFrom = null; }
+  }
+}
+async function unduckSpotify() {
+  if (duckedFrom == null) return;
+  const v = duckedFrom; duckedFrom = null;
+  try { await api("/me/player/volume?volume_percent=" + v, "PUT"); } catch {}
+}
+
 function waSoundRender() { $("waSoundBtn").textContent = waSound ? "🔔" : "🔕"; }
 $("waSoundBtn").onclick = () => {
   waSound = !waSound; store.set("wa_sound", waSound ? "on" : "off"); waSoundRender();

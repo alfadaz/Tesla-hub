@@ -126,20 +126,24 @@ let chatCache = null, chatCacheAt = 0;
 async function listChats() {
   if (chatCache && Date.now() - chatCacheAt < 3000) return chatCache;
   const chats = await client.getChats();
-  chatCache = chats
+  const top = chats
     .filter(c => !c.archived && c.id && c.id._serialized !== 'status@broadcast')
     .sort((a, b) => (Number(!!b.pinned) - Number(!!a.pinned)) || ((b.timestamp || 0) - (a.timestamp || 0)))
-    .slice(0, 40)
-    .map(c => ({
-      id: c.id._serialized,
-      name: c.name || c.id.user,
-      isGroup: !!c.isGroup,
-      unread: c.unreadCount || 0,
-      ts: c.timestamp || 0,
-      pinned: !!c.pinned,
-      muted: !!c.isMuted,
-      last: c.lastMessage ? { text: textOf(c.lastMessage), fromMe: !!c.lastMessage.fromMe } : null,
-    }));
+    .slice(0, 40);
+  chatCache = await Promise.all(top.map(async c => ({
+    id: c.id._serialized,
+    name: c.name || c.id.user,
+    isGroup: !!c.isGroup,
+    unread: c.unreadCount || 0,
+    ts: c.timestamp || 0,
+    pinned: !!c.pinned,
+    muted: !!c.isMuted,
+    last: c.lastMessage ? {
+      text: textOf(c.lastMessage),
+      fromMe: !!c.lastMessage.fromMe,
+      author: c.isGroup && !c.lastMessage.fromMe ? await authorName(c.lastMessage).catch(() => null) : null,
+    } : null,
+  })));
   chatCacheAt = Date.now();
   return chatCache;
 }
@@ -323,6 +327,34 @@ async function spotifyToken() {
   await spRenewing;
 }
 
+/* ---------- Read aloud (Windows voices on this PC) ---------- */
+const { execFile } = require('child_process');
+const os = require('os');
+const TTS_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  'Add-Type -AssemblyName System.Speech',
+  '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
+  "$v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'en-GB' } | Select-Object -First 1",
+  'if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }',
+  '$s.Rate = 0',
+  '$s.SetOutputToWaveFile($env:HUB_TTS_OUT)',
+  '$s.Speak($env:HUB_TTS_TEXT)',
+  '$s.Dispose()',
+].join('; ');
+function speak(text) {
+  return new Promise((resolve, reject) => {
+    if (process.platform !== 'win32') return reject(httpError(501, 'Reading aloud needs the bridge on Windows'));
+    const out = path.join(os.tmpdir(), 'carhub-tts-' + crypto.randomBytes(6).toString('hex') + '.wav');
+    const child = execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', TTS_SCRIPT],
+      { env: { ...process.env, HUB_TTS_OUT: out, HUB_TTS_TEXT: text }, timeout: 30000, windowsHide: true }, err => {
+        if (err) { try { fs.unlinkSync(out); } catch {} return reject(httpError(500, "Couldn't create the speech on the PC")); }
+        try { const data = fs.readFileSync(out); fs.unlinkSync(out); resolve(data); }
+        catch { reject(httpError(500, "Couldn't create the speech on the PC")); }
+      });
+    if (child.stdin) child.stdin.end();
+  });
+}
+
 /* ---------- HTTP ---------- */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function send(res, status, data, type = 'application/json') {
@@ -374,6 +406,14 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/status') return send(res, 200, { state, me });
     if (url.pathname === '/api/transcribe' && req.method === 'POST') return send(res, 200, { text: await transcribe(req) });
 
+    if (url.pathname === '/api/speak' && req.method === 'POST') {
+      const { text } = await readBody(req);
+      const clean = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 600);
+      if (!clean) return send(res, 400, { error: 'Nothing to read' });
+      const wav = await speak(clean);
+      res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Cache-Control': 'no-store' });
+      return res.end(wav);
+    }
     if (url.pathname === '/api/spotify/token' && req.method === 'GET') {
       await spotifyToken();
       return send(res, 200, { access_token: spAccess, expires_in: Math.max(0, Math.floor((spExpires - Date.now()) / 1000)), scope_v: sp.scope_v || null });
