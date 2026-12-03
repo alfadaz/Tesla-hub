@@ -285,6 +285,43 @@ async function transcribe(req) {
     .replace(/\s+/g, ' ').trim();
 }
 
+/* ---------- Spotify sign-in, kept on this PC ----------
+ * The hub hands over Spotify's renewal token once; from then on only this PC renews it
+ * (Spotify accepts each renewal token once) and gives any browser a fresh hourly token.
+ */
+const SPOTIFY_FILE = path.join(DIR, 'spotify.json');
+let sp = null, spAccess = null, spExpires = 0, spRenewing = null;
+try { sp = JSON.parse(fs.readFileSync(SPOTIFY_FILE, 'utf8')); } catch {}
+const saveSp = () => { try { if (sp) fs.writeFileSync(SPOTIFY_FILE, JSON.stringify(sp, null, 2)); else fs.unlinkSync(SPOTIFY_FILE); } catch {} };
+const httpError = (status, msg) => Object.assign(new Error(msg), { status });
+
+async function spotifyToken() {
+  if (!sp || !sp.refresh_token || !sp.client_id) throw httpError(404, "Spotify isn't connected on the PC yet");
+  if (spAccess && Date.now() < spExpires) return;
+  if (!spRenewing) spRenewing = (async () => {
+    let r;
+    try {
+      r = await fetch('https://accounts.spotify.com/api/token', {
+        method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: sp.refresh_token, client_id: sp.client_id }),
+      });
+    } catch { throw httpError(502, "The PC can't reach Spotify right now"); }
+    if (!r.ok) {
+      if (r.status === 400 || r.status === 401) {
+        log('Spotify refused the saved sign-in; it needs connecting again.');
+        sp = null; spAccess = null; saveSp();
+        throw httpError(404, 'Spotify needs connecting again');
+      }
+      throw httpError(502, 'Spotify sign-in failed (' + r.status + ')');
+    }
+    const j = await r.json();
+    spAccess = j.access_token;
+    spExpires = Date.now() + ((j.expires_in || 3600) - 120) * 1000;
+    if (j.refresh_token) { sp.refresh_token = j.refresh_token; saveSp(); }
+  })().finally(() => { spRenewing = null; });
+  await spRenewing;
+}
+
 /* ---------- HTTP ---------- */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function send(res, status, data, type = 'application/json') {
@@ -335,6 +372,26 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/pair') return send(res, 200, await pairPage(), 'text/html');
     if (url.pathname === '/api/status') return send(res, 200, { state, me });
     if (url.pathname === '/api/transcribe' && req.method === 'POST') return send(res, 200, { text: await transcribe(req) });
+
+    if (url.pathname === '/api/spotify/token' && req.method === 'GET') {
+      await spotifyToken();
+      return send(res, 200, { access_token: spAccess, expires_in: Math.max(0, Math.floor((spExpires - Date.now()) / 1000)), scope_v: sp.scope_v || null });
+    }
+    if (url.pathname === '/api/spotify/token' && req.method === 'POST') {
+      const b = await readBody(req);
+      if (!b.refresh_token || !b.client_id) return send(res, 400, { error: 'Missing Spotify details' });
+      sp = { refresh_token: String(b.refresh_token), client_id: String(b.client_id), scope_v: b.scope_v ? String(b.scope_v) : null, saved: new Date().toISOString() };
+      saveSp();
+      spAccess = b.access_token ? String(b.access_token) : null;
+      spExpires = spAccess ? Date.now() + Math.max(0, (Number(b.expires_in) || 0) - 120) * 1000 : 0;
+      log('Spotify sign-in saved on the PC.');
+      return send(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/spotify/forget' && req.method === 'POST') {
+      sp = null; spAccess = null; spExpires = 0; saveSp();
+      log('Spotify sign-in removed from the PC.');
+      return send(res, 200, { ok: true });
+    }
 
     if (state !== 'ready') {
       const why = {

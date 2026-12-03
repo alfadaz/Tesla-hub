@@ -472,24 +472,68 @@ async function login() {
 }
 
 async function tokenRequest(params) {
-  const r = await fetch("https://accounts.spotify.com/api/token", {
-    method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: store.get("sp_client_id"), ...params }),
-  });
-  if (!r.ok) throw new Error("Token request failed (" + r.status + ")");
+  let r;
+  try {
+    r = await fetch("https://accounts.spotify.com/api/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: store.get("sp_client_id"), ...params }),
+    });
+  } catch { throw new Error("Can't reach Spotify — check the connection"); }   // temporary: keep the sign-in
+  if (!r.ok) { const e = new Error("Spotify sign-in failed (" + r.status + ")"); e.status = r.status; throw e; }
   const j = await r.json();
   store.set("sp_access", j.access_token);
   store.set("sp_expires", String(Date.now() + (j.expires_in - 60) * 1000));
   if (j.refresh_token) store.set("sp_refresh", j.refresh_token);
 }
 
+// Spotify tokens last an hour. With the WhatsApp bridge set up, your PC keeps the Spotify
+// sign-in and hands out fresh tokens; otherwise this browser renews them itself.
+// Only one renewal runs at a time, and only a real rejection from Spotify signs you out.
+let renewing = null;
 async function getToken() {
-  if (Date.now() < Number(store.get("sp_expires") || 0)) return store.get("sp_access");
+  if (store.get("sp_access") && Date.now() < Number(store.get("sp_expires") || 0)) return store.get("sp_access");
+  if (!renewing) renewing = renewToken().finally(() => { renewing = null; });
+  return renewing;
+}
+async function renewToken() {
+  if (waBridge && !store.get("sp_refresh")) {
+    try {
+      const j = await bridge("/api/spotify/token");
+      if (j.scope_v && j.scope_v !== SCOPE_VERSION) return null;      // needs new permissions
+      store.set("sp_access", j.access_token);
+      store.set("sp_expires", String(Date.now() + Math.max(0, j.expires_in - 60) * 1000));
+      store.set("sp_scope_v", j.scope_v || SCOPE_VERSION);
+      return j.access_token;
+    } catch (e) {
+      if (e.status === 404) return null;                               // PC has no Spotify sign-in yet
+      throw new Error(e.status === 401 ? "The WhatsApp bridge password is wrong" : e.message);
+    }
+  }
   const rt = store.get("sp_refresh");
   if (!rt) return null;
   try { await tokenRequest({ grant_type: "refresh_token", refresh_token: rt }); }
-  catch { ["sp_access", "sp_refresh", "sp_expires"].forEach(store.del); return null; }
+  catch (e) {
+    if (e.status === 400 || e.status === 401) {
+      if (store.get("sp_refresh") === rt) ["sp_access", "sp_refresh", "sp_expires"].forEach(store.del);
+      return null;
+    }
+    throw e;
+  }
+  await handToBridge();
   return store.get("sp_access");
+}
+// Give this browser's Spotify sign-in to the PC, so every browser can use it from now on
+async function handToBridge() {
+  if (!waBridge || !store.get("sp_refresh")) return false;
+  try {
+    await bridge("/api/spotify/token", "POST", {
+      refresh_token: store.get("sp_refresh"), client_id: store.get("sp_client_id"),
+      scope_v: store.get("sp_scope_v") || SCOPE_VERSION, access_token: store.get("sp_access"),
+      expires_in: Math.max(0, Math.round((Number(store.get("sp_expires") || 0) - Date.now()) / 1000)),
+    });
+    store.del("sp_refresh");
+    return true;
+  } catch { return false; }
 }
 
 /* ---------- Spotify Web API ---------- */
@@ -1136,7 +1180,8 @@ let resetArmed = 0;
 $("setBtn").onclick = () => {
   if (Date.now() - resetArmed < 3000) {
     ["sp_access", "sp_refresh", "sp_expires", "sp_client_id", "sp_scope_v"].forEach(store.del);
-    $("clientId").value = ""; show("setup"); return;
+    if (waBridge) bridge("/api/spotify/forget", "POST").catch(() => {});
+    $("clientId").value = SPOTIFY_CLIENT_ID || ""; show("setup"); return;
   }
   resetArmed = Date.now(); $("setBtn").textContent = "Tap again to reset";
   setTimeout(() => $("setBtn").textContent = "⚙", 3000);
@@ -1611,17 +1656,23 @@ waRender(); waLoadChats();
       await tokenRequest({ grant_type: "authorization_code", code: q.get("code"),
         redirect_uri: REDIRECT, code_verifier: store.get("sp_verifier") });
       store.set("sp_scope_v", SCOPE_VERSION);
+      if (await handToBridge()) toast("Spotify sign-in saved on your PC");
     } catch (e) { toast(e.message); }
     history.replaceState(null, "", REDIRECT);
   }
   if (!store.get("sp_client_id") && SPOTIFY_CLIENT_ID) store.set("sp_client_id", SPOTIFY_CLIENT_ID);
   if (!store.get("sp_client_id")) return show("setup");
-  if (store.get("sp_scope_v") !== SCOPE_VERSION) {
+  if (!waBridge && store.get("sp_scope_v") !== SCOPE_VERSION) {
     ["sp_access", "sp_refresh", "sp_expires"].forEach(store.del);
-    $("loginMsg").textContent = "The hub has new Spotify features. Reconnect Spotify once to allow them.";
+    if (store.get("sp_scope_v")) $("loginMsg").textContent = "The hub has new Spotify features. Reconnect Spotify once to allow them.";
     return show("login");
   }
-  if (!(await getToken())) return show("login");
+  let token = null, offline = false;
+  try { token = await getToken(); } catch (e) { offline = true; toast(e.message); }
+  if (!token && !offline) {
+    if (waBridge) $("loginMsg").textContent = "Connect Spotify once and your PC will keep you signed in on every browser.";
+    return show("login");
+  }
   show("player");
   refresh(); setInterval(refresh, 4000);
   sleepTick();

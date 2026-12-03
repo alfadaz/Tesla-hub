@@ -88,6 +88,10 @@ Tap **🎤** next to the message box (or the Spotify search box), speak, then ta
 - **Everything stays on your PC:** the speech is turned into text there, not sent anywhere else.
 - **First start:** the first time the bridge starts with talk to text, it downloads the speech model (about 80 MB) in the background. That takes a minute or two, and `bridge.log` says **"Talk to text ready."** when it's done.
 
+## Spotify sign-in
+
+Once the bridge is set up in the hub, your PC also keeps your **Spotify sign-in**. Connect Spotify once in any browser and the PC takes it over. Every browser with the bridge set up is then signed in automatically, and the car stays signed in even after its browser data is cleared (once you've entered the bridge password again). It's saved in `spotify.json` in the bridge folder; tapping ⚙ twice in the hub's Spotify panel removes it.
+
 ## Updating the bridge
 
 When Claude sends a bridge update, run these in an **administrator PowerShell** window:
