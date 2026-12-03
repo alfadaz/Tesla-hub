@@ -215,12 +215,30 @@
   .codebox { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px;
     font-family: ui-monospace, Menlo, monospace; font-size: 14px; word-break: break-all; user-select: all;
     max-height: 120px; overflow-y: auto; color: var(--text); }
+
+  /* ---------- Compact layout (narrow browser, e.g. while driving): one panel + switcher ---------- */
+  .switcher { display: none; }
+  @media (max-width: 1300px) {
+    body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; height: 100vh; overflow: hidden; padding: 14px; gap: 12px; }
+    body.show-wa .spotify, body:not(.show-wa) .left { display: none; }
+    .clockbox, .tiles { display: none; }
+    .left { gap: 0; }
+    .wa { flex: 1; min-height: 0; overflow-y: auto; }
+    body.wa-chatting .wa-msgs, .wa-msgs { height: max(200px, calc(100vh - 400px)); }
+    .switcher { display: flex; gap: 12px; order: 3; }
+    .switcher button { flex: 1; height: 76px; border-radius: 18px; border: 1px solid var(--line); background: var(--panel);
+      color: var(--muted); font-size: 24px; font-weight: 700; cursor: pointer; display: flex; align-items: center;
+      justify-content: center; gap: 12px; }
+    .switcher button.active { background: var(--panel2); color: var(--text); border-color: var(--accent); }
+    .switcher button[data-pane="wa"].active { border-color: #25d366; }
+    .switcher .badge-n { font-size: 17px; padding: 3px 11px; }
+  }
 </style>
 </head>
 <body>
 
 <section class="left">
-  <div>
+  <div class="clockbox">
     <div class="clock" id="clock">--:--</div>
     <div class="date" id="date"></div>
   </div>
@@ -361,6 +379,11 @@
     <div class="content" id="content"></div>
   </div>
 </section>
+
+<nav class="switcher" id="switcher">
+  <button data-pane="spotify">🎵 Spotify</button>
+  <button data-pane="wa">💬 WhatsApp <span class="badge-n hidden" id="swUnread"></span></button>
+</nav>
 
 <!-- Full-screen now playing -->
 <div class="fs hidden" id="fs">
@@ -1259,6 +1282,7 @@ function waRender() {
 
   const unread = waLive() ? waChatsData.reduce((n, c) => n + (c.unread || 0), 0) : 0;
   $("waUnread").textContent = unread; $("waUnread").classList.toggle("hidden", !unread);
+  $("swUnread").textContent = unread; $("swUnread").classList.toggle("hidden", !unread);
 
   const showStatus = !!waBridge && waTried && !waOnline && !waEditing;
   $("waStatus").classList.toggle("hidden", !showStatus);
@@ -1642,6 +1666,15 @@ $("waCopyBm").onclick = async () => {
   catch { toast("Couldn't copy here — select the text in the box instead"); }
 };
 waRender(); waLoadChats();
+
+/* ---------- Panel switcher (compact layout) ---------- */
+function setPane(p) {
+  document.body.classList.toggle("show-wa", p === "wa");
+  document.querySelectorAll(".switcher button").forEach(b => b.classList.toggle("active", b.dataset.pane === p));
+  store.set("pane", p);
+}
+document.querySelectorAll(".switcher button").forEach(b => b.onclick = () => setPane(b.dataset.pane));
+setPane(store.get("pane") === "wa" ? "wa" : "spotify");
 
 /* ---------- Startup ---------- */
 (async function init() {
