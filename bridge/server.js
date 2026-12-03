@@ -421,10 +421,38 @@ async function speakFast(text) {
     try { fs.unlinkSync(out); } catch {}
   }
 }
+// Microsoft Azure neural voices (e.g. Sonia) when a key is set in config.json
+const xmlEsc = t => String(t).replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[c]));
+async function speakAzure(text) {
+  const voice = config.azureVoice || 'en-GB-SoniaNeural';
+  const lang = voice.split('-').slice(0, 2).join('-') || 'en-GB';
+  const ssml = "<speak version='1.0' xml:lang='" + lang + "'><voice name='" + xmlEsc(voice) + "'>" + xmlEsc(text) + '</voice></speak>';
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 15000);
+  try {
+    const r = await fetch('https://' + config.azureSpeechRegion + '.tts.speech.microsoft.com/cognitiveservices/v1', {
+      method: 'POST', signal: ctl.signal,
+      headers: {
+        'Ocp-Apim-Subscription-Key': config.azureSpeechKey,
+        'Content-Type': 'application/ssml+xml',
+        'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
+        'User-Agent': 'CarHubBridge',
+      },
+      body: ssml,
+    });
+    if (!r.ok) throw new Error('Azure speech returned ' + r.status + (r.status === 401 ? ' (check azureSpeechKey and azureSpeechRegion)' : r.status === 429 ? ' (free allowance used up or too many requests)' : ''));
+    return { data: Buffer.from(await r.arrayBuffer()), type: 'audio/mpeg' };
+  } finally { clearTimeout(timer); }
+}
+if (config.azureSpeechKey && config.azureSpeechRegion) log('Read-aloud uses the Azure voice ' + (config.azureVoice || 'en-GB-SoniaNeural') + ' (Windows voice as backup).');
+
 async function speak(text) {
+  if (config.azureSpeechKey && config.azureSpeechRegion) {
+    try { return await speakAzure(text); }
+    catch (e) { log('Azure voice failed (' + e.message + '), using the Windows voice.'); }
+  }
   if (!IS_WIN) throw httpError(501, 'Reading aloud needs the bridge on Windows');
-  try { return await speakFast(text); }
-  catch (e) { log('Fast speech failed (' + e.message + '), using the slower method.'); return speakOnce(text); }
+  try { return { data: await speakFast(text), type: 'audio/wav' }; }
+  catch (e) { log('Fast speech failed (' + e.message + '), using the slower method.'); return { data: await speakOnce(text), type: 'audio/wav' }; }
 }
 function speakOnce(text) {
   return new Promise((resolve, reject) => {
@@ -502,9 +530,9 @@ const server = http.createServer(async (req, res) => {
       const { text } = await readBody(req);
       const clean = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 600);
       if (!clean) return send(res, 400, { error: 'Nothing to read' });
-      const wav = await speak(clean);
-      res.writeHead(200, { 'Content-Type': 'audio/wav', 'Content-Length': wav.length, 'Cache-Control': 'no-store' });
-      return res.end(wav);
+      const audio = await speak(clean);
+      res.writeHead(200, { 'Content-Type': audio.type, 'Content-Length': audio.data.length, 'Cache-Control': 'no-store' });
+      return res.end(audio.data);
     }
     if (url.pathname === '/api/spotify/token' && req.method === 'GET') {
       await spotifyToken();

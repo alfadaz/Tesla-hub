@@ -109,6 +109,33 @@ By default the bridge reads messages in the first British voice Windows offers i
 
 Windows' newer "natural" voices (like *Sonia (Natural)*) are only available to Narrator, so they won't appear in that list.
 
+### Using Sonia (or another natural voice) through Microsoft Azure
+
+Azure's free tier includes 0.5 million characters of natural speech a month, which is far more than reading messages uses. If you ever reach the limit it just stops; it doesn't charge you.
+
+1. Go to **portal.azure.com** and sign in with a Microsoft account (create a free Azure account if asked).
+2. Choose **Create a resource**, search for **Speech**, and pick **Speech** (Azure AI services). Press **Create**.
+3. Fill in:
+   - **Resource group:** *Create new*, name it `carhub`.
+   - **Region:** `UK South`.
+   - **Name:** anything unique, e.g. `carhub-speech-yourname`.
+   - **Pricing tier:** **Free F0**.
+   Press **Review + create**, then **Create**.
+4. When it's ready, choose **Go to resource → Keys and Endpoint**. Copy **KEY 1** and the **Location/Region** (e.g. `uksouth`).
+5. Add them to `config.json` (mind the commas):
+   ```
+   {
+     "password": "…",
+     "port": 3210,
+     "azureSpeechKey": "PASTE KEY 1 HERE",
+     "azureSpeechRegion": "uksouth"
+   }
+   ```
+   The voice defaults to Sonia. To use another, add e.g. `"azureVoice": "en-GB-RyanNeural"`.
+6. Restart the bridge. `bridge.log` says **"Read-aloud uses the Azure voice en-GB-SoniaNeural"**.
+
+Message text is sent to Microsoft to be turned into speech. If Azure can't be reached, the bridge uses the Windows voice instead.
+
 ## Updating the bridge
 
 When Claude sends a bridge update, run these in an **administrator PowerShell** window:
