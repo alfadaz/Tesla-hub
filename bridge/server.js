@@ -28,13 +28,47 @@ function loadConfig() {
 }
 const config = loadConfig();
 
+/* ---------- Which browser WhatsApp runs in ----------
+ * Order: "browserPath" in config.json → the browser downloaded by npm install →
+ * Google Chrome → Microsoft Edge (installed on every Windows PC).
+ */
+function findChromeIn(dir, depth = 0) {
+  if (depth > 5) return null;
+  let entries = [];
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return null; }
+  for (const e of entries) if (e.isFile() && /^(chrome|chrome-headless-shell)\.exe$/i.test(e.name)) return path.join(dir, e.name);
+  for (const e of entries) if (e.isDirectory()) { const f = findChromeIn(path.join(dir, e.name), depth + 1); if (f) return f; }
+  return null;
+}
+function findBrowser() {
+  if (config.browserPath) {
+    if (fs.existsSync(config.browserPath)) return config.browserPath;
+    log('browserPath in config.json not found:', config.browserPath);
+  }
+  const bundled = findChromeIn(path.join(DIR, '.cache', 'puppeteer'));
+  if (bundled) return bundled;
+  if (process.platform !== 'win32') return undefined;
+  const bases = [process.env['PROGRAMFILES'], process.env['PROGRAMFILES(X86)'], process.env.LOCALAPPDATA,
+                 'C:\\Program Files', 'C:\\Program Files (x86)'].filter(Boolean);
+  const candidates = [];
+  for (const b of bases) candidates.push(path.join(b, 'Google', 'Chrome', 'Application', 'chrome.exe'));
+  for (const b of bases) candidates.push(path.join(b, 'Microsoft', 'Edge', 'Application', 'msedge.exe'));
+  return candidates.find(f => { try { return fs.existsSync(f); } catch { return false; } });
+}
+const browserPath = findBrowser();
+log('Using browser:', browserPath || '(Puppeteer default)');
+
 /* ---------- WhatsApp client ---------- */
 let state = 'starting';   // starting | qr | loading | ready | disconnected | auth_failure
 let lastQr = null, me = null, restarting = false;
 
 const client = new Client({
   authStrategy: new LocalAuth({ dataPath: path.join(DIR, '.wwebjs_auth') }),
-  puppeteer: { headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] },
+  puppeteer: {
+    headless: true,
+    ...(browserPath ? { executablePath: browserPath } : {}),
+    args: ['--no-sandbox', '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check'],
+  },
 });
 
 client.on('qr', async qr => {
