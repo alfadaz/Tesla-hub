@@ -184,6 +184,8 @@
   .bubble { max-width: 82%; padding: 10px 14px; border-radius: 16px; font-size: 18px; line-height: 1.35;
     background: var(--panel2); align-self: flex-start; white-space: pre-wrap; word-wrap: break-word; user-select: text; }
   .bubble.me { background: #144d37; align-self: flex-end; }
+  .bubble { cursor: pointer; }
+  .bubble.reading { outline: 3px solid #25d366; outline-offset: 2px; }
   .bubble .who { font-size: 13px; font-weight: 700; color: #53bdeb; margin-bottom: 2px; }
   .bubble .when { font-size: 12px; color: var(--muted); margin-top: 4px; text-align: right; }
   .day { align-self: center; font-size: 13px; color: var(--muted); background: var(--panel2); padding: 4px 12px; border-radius: 10px; }
@@ -1465,6 +1467,7 @@ async function waLoadMsgs(forceScroll) {
       else if (m.media) b.appendChild(waMediaBox(m));
       b.appendChild(document.createTextNode(m.media ? (m.caption || "") : m.text));
       const time = new Date(m.ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      b.onclick = () => waReadMessage(m, b, d);
       b.appendChild(el("div", "when", time + (m.fromMe ? (m.ack >= 3 ? " ✓✓ read" : m.ack >= 2 ? " ✓✓" : m.ack >= 1 ? " ✓" : " 🕓") : "")));
       nodes.push(b);
     });
@@ -1513,7 +1516,7 @@ function waMediaBox(m) {
   }
   if (m.media === "video" || m.media === "gif") box.appendChild(el("div", "play", "▶"));
   box.appendChild(el("div", "hint", m.media === "image" ? "Tap to view" : "Tap to play" + (m.duration ? " · " + fmt(m.duration * 1000) : "")));
-  box.onclick = () => waOpenViewer(m);
+  box.onclick = e => { e.stopPropagation(); waOpenViewer(m); };
   return box;
 }
 let viewerTok = 0;
@@ -1548,7 +1551,7 @@ function waVoiceBtn(m) {
   const b = el("button", "voice");
   const pb = el("span", "pb", waAudioId === m.id && waAudio && !waAudio.paused ? "⏸" : "▶"); pb.dataset.id = m.id;
   b.append(pb, el("span", null, (m.media === "ptt" ? "Voice message" : "Audio") + (m.duration ? " · " + fmt(m.duration * 1000) : "")));
-  b.onclick = () => waToggleVoice(m);
+  b.onclick = e => { e.stopPropagation(); waToggleVoice(m); };
   return b;
 }
 async function waToggleVoice(m) {
@@ -1714,7 +1717,7 @@ $("bnOpen").onclick = e => {
   if (c) { setPane("wa"); waOpenChat(c.id, c.name); }
 };
 
-const forSpeech = t => String(t || "").replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, "").replace(/\s+/g, " ").trim();
+const forSpeech = t => String(t || "").replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\u{1F1E6}-\u{1F1FF}\u{FE0F}\u{200D}]/gu, "").replace(/\s+/g, " ").trim();
 async function readAloud(c) {
   clearTimeout(bnTimer);
   bnSpeaking = true;
@@ -1794,6 +1797,32 @@ $("waSoundBtn").onclick = () => {
   if (waSound) { unlockAudio(); chime(); toast("Message sound on"); } else toast("Message sound off");
 };
 waSoundRender();
+
+/* ----- Tap a message to hear it ----- */
+let oneSpeaking = false;
+const sleepMs = ms => new Promise(r => setTimeout(r, ms));
+async function waReadMessage(m, bubble, chatInfo) {
+  if (window.getSelection && String(window.getSelection()).length) return;   // selecting text, not tapping
+  if (listening || bnSpeaking || oneSpeaking) {                                // tap another message: switch to it
+    stopSpeech();
+    for (let i = 0; i < 40 && (listening || bnSpeaking || oneSpeaking); i++) await sleepMs(100);
+  }
+  const who = m.fromMe ? "You said" : (chatInfo && chatInfo.isGroup && m.author ? forSpeech(m.author) : forSpeech((waChat && waChat.name) || "They")) + (m.fromMe ? "" : " says");
+  const text = who + ": " + (forSpeech(m.text) || "a message");
+  oneSpeaking = true; speechStopped = false; unlockAudio();
+  document.querySelectorAll(".bubble.reading").forEach(x => x.classList.remove("reading"));
+  bubble.classList.add("reading");
+  $("speakWho").textContent = "🔊 Reading message…"; $("speakBar").classList.remove("hidden");
+  await duckSpotify();
+  try { await speakText(text); }
+  catch (e) { toast(e.message); }
+  finally {
+    await unduckSpotify();
+    bubble.classList.remove("reading");
+    $("speakBar").classList.add("hidden");
+    oneSpeaking = false;
+  }
+}
 
 /* ----- Listen to new (unread) messages ----- */
 let listening = false;
