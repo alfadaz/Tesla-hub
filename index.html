@@ -232,7 +232,9 @@
   .bn-bar > div { height: 100%; width: 100%; background: #25d366; }
 
   /* Listen to new messages */
-  #waUnread { cursor: pointer; }
+  #waTitle.has-new { cursor: pointer; padding: 8px 14px 8px 8px; margin: -8px 0 -8px -8px; border-radius: 14px; }
+  #waTitle.has-new:active { background: var(--panel2); }
+  #waUnread { font-size: 17px; padding: 4px 12px; }
   .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.75); z-index: 70; display: grid; place-items: center; padding: 20px; }
   .sheet-box { width: min(720px, 96vw); max-height: 88vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line);
     border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
@@ -276,7 +278,7 @@
 
   <div class="wa" id="wa">
     <div class="wa-head">
-      <h2><span class="dot" id="waDot"></span> WhatsApp <span class="badge-n hidden" id="waUnread"></span></h2>
+      <h2 id="waTitle"><span class="dot" id="waDot"></span> WhatsApp <span class="badge-n hidden" id="waUnread"></span></h2>
       <div class="row" style="gap:8px">
         <button class="btn" id="waSoundBtn" aria-label="Message sound">🔔</button>
         <button class="btn" id="waEditBtn">Edit</button>
@@ -1350,7 +1352,9 @@ function waRender() {
   $("waUnread").textContent = unread; $("waUnread").classList.toggle("hidden", !unread);
   $("swUnread").textContent = unread; $("swUnread").classList.toggle("hidden", !unread);
   $("swListenN").textContent = unread; $("swListen").classList.toggle("hidden", !unread);
-  $("waUnread").title = unread ? "Listen to new messages" : "";
+  $("waUnread").textContent = unread ? "🔊 " + unread : "";
+  $("waTitle").classList.toggle("has-new", !!unread);
+  $("waTitle").title = unread ? "Listen to new messages" : "";
 
   const showStatus = !!waBridge && waTried && !waOnline && !waEditing;
   $("waStatus").classList.toggle("hidden", !showStatus);
@@ -1815,7 +1819,7 @@ function waListen() {
 $("listenClose").onclick = () => $("listenSheet").classList.add("hidden");
 $("listenSheet").onclick = e => { if (e.target === $("listenSheet")) $("listenSheet").classList.add("hidden"); };
 $("swListen").onclick = waListen;
-$("waUnread").onclick = waListen;
+$("waTitle").onclick = () => { if ($("waTitle").classList.contains("has-new")) waListen(); };
 $("speakStop").onclick = stopSpeech;
 
 // What to say for one chat's unread messages (up to 6)
