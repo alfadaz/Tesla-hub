@@ -102,6 +102,36 @@
     transition: opacity 0.3s; pointer-events: none; max-width: 80vw; text-align: center; }
   .toast.show { opacity: 1; }
   .hidden { display: none !important; }
+
+  /* WhatsApp panel */
+  .left { overflow-y: auto; padding-right: 4px; }
+  .tile { min-height: 110px; }
+  .wa { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px;
+    display: flex; flex-direction: column; gap: 14px; }
+  .wa-head { display: flex; justify-content: space-between; align-items: center; }
+  .wa-head h2 { margin: 0; font-size: 22px; display: flex; gap: 10px; align-items: center; }
+  .wa-head .dot { background: #25d366; }
+  .contacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px; }
+  .contact { background: none; border: none; color: var(--text); cursor: pointer; display: flex;
+    flex-direction: column; align-items: center; gap: 8px; padding: 6px; border-radius: 14px; }
+  .contact:active, .contact.sel { background: var(--panel2); }
+  .avatar { width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 26px; font-weight: 700; color: #000; }
+  .contact span { font-size: 16px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .replies { display: flex; flex-direction: column; gap: 10px; }
+  .chip { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 14px;
+    padding: 16px 18px; font-size: 19px; text-align: left; cursor: pointer; }
+  .chip.open { background: #25d366; color: #000; border: none; font-weight: 700; text-align: center; }
+  .chip:active { transform: scale(0.98); }
+  .edit-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .edit-row .txt { flex: 1; min-width: 0; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .edit-row .txt small { color: var(--muted); margin-left: 8px; }
+  .del { width: 44px; height: 44px; border-radius: 50%; border: none; background: #3a2226; color: #ff8a8a; font-size: 18px; cursor: pointer; flex-shrink: 0; }
+  .add-form { display: flex; gap: 10px; flex-wrap: wrap; }
+  .add-form input { flex: 1 1 160px; width: auto; }
+  .codebox { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px;
+    font-family: ui-monospace, Menlo, monospace; font-size: 14px; word-break: break-all; user-select: all;
+    max-height: 120px; overflow-y: auto; color: var(--text); }
 </style>
 </head>
 <body>
@@ -112,6 +142,45 @@
     <div class="date" id="date"></div>
   </div>
   <div class="tiles" id="tiles"></div>
+
+  <div class="wa" id="wa">
+    <div class="wa-head">
+      <h2><span class="dot"></span> WhatsApp</h2>
+      <button class="btn" id="waEditBtn">Edit</button>
+    </div>
+    <div id="waMain">
+      <div class="contacts" id="waContacts"></div>
+      <div class="replies hidden" id="waReplies" style="margin-top:14px"></div>
+    </div>
+    <div id="waEdit" class="hidden">
+      <div class="section-h" style="margin-top:0">Favourite contacts</div>
+      <div id="waEditContacts"></div>
+      <div class="add-form" style="margin-top:10px">
+        <input type="text" id="waName" placeholder="Name" autocomplete="off">
+        <input type="text" id="waPhone" placeholder="Mobile, e.g. 07700 900123" inputmode="tel" autocomplete="off">
+        <button class="btn primary" id="waAddContact">Add</button>
+      </div>
+
+      <div class="section-h">Quick replies</div>
+      <div id="waEditReplies"></div>
+      <div class="add-form" style="margin-top:10px">
+        <input type="text" id="waReplyText" placeholder="New quick reply" autocomplete="off">
+        <button class="btn primary" id="waAddReply">Add</button>
+      </div>
+
+      <div class="section-h">Car mode for WhatsApp Web (experimental)</div>
+      <p class="msg" style="margin-top:0"><b>Test first.</b> Open WhatsApp Web in the car, tap the address bar,
+        type this exactly and press Go. If the page gets bigger, the car's browser runs bookmarklets.</p>
+      <div class="codebox">javascript:void(document.body.style.zoom=1.3)</div>
+      <p class="msg">If that worked, the full car mode (bigger text, zoom buttons and a "Hub" button) is this
+        bookmarklet. Save it as a bookmark's address, then tap that bookmark while WhatsApp Web is open.</p>
+      <div class="codebox" id="waBookmarklet"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn" id="waCopyBm">Copy bookmarklet</button>
+        <a class="btn" id="waBmLink" href="#" style="text-decoration:none">WhatsApp Car Mode</a>
+      </div>
+    </div>
+  </div>
 </section>
 
 <section class="spotify">
@@ -595,6 +664,135 @@ $("setBtn").onclick = () => {
 };
 $("saveId").onclick = () => { const id = $("clientId").value.trim(); if (id) { store.set("sp_client_id", id); login(); } };
 $("loginBtn").onclick = login;
+
+/* ---------- WhatsApp: favourites + quick replies ---------- */
+const WA_DEFAULT_REPLIES = [
+  "On my way 🚗", "Running about 10 minutes late", "Just arrived", "Leaving now",
+  "Driving at the moment, I'll call you back",
+];
+const AV_COLORS = ["#25d366", "#53bdeb", "#ffbc38", "#ff7eb6", "#a78bfa", "#fb923c"];
+const waLoad = (k, d) => { try { return JSON.parse(store.get(k)) || d; } catch { return d; } };
+let waContacts = waLoad("wa_contacts", []);
+let waReplies = waLoad("wa_replies", WA_DEFAULT_REPLIES);
+let waSelected = null, waEditing = false;
+const waSave = () => { store.set("wa_contacts", JSON.stringify(waContacts)); store.set("wa_replies", JSON.stringify(waReplies)); };
+
+// Digits only, international format without "+". UK numbers starting 0 become 44…
+function normPhone(p) {
+  let d = (p || "").replace(/[^\d+]/g, "");
+  if (d.startsWith("+")) d = d.slice(1);
+  else if (d.startsWith("00")) d = d.slice(2);
+  else if (d.startsWith("0")) d = "44" + d.slice(1);
+  return d.replace(/\D/g, "");
+}
+const waUrl = (phone, text) => "https://web.whatsapp.com/send?phone=" + phone + (text ? "&text=" + encodeURIComponent(text) : "");
+
+function waRender() {
+  $("waMain").classList.toggle("hidden", waEditing);
+  $("waEdit").classList.toggle("hidden", !waEditing);
+  $("waEditBtn").textContent = waEditing ? "Done" : "Edit";
+
+  // Contact buttons
+  const box = $("waContacts"); box.replaceChildren();
+  if (!waContacts.length) box.appendChild(el("div", "msg", "Tap Edit to add your favourite contacts."));
+  waContacts.forEach((c, i) => {
+    const b = el("button", "contact" + (waSelected === i ? " sel" : ""));
+    const av = el("div", "avatar", (c.name.trim()[0] || "?").toUpperCase());
+    av.style.background = AV_COLORS[i % AV_COLORS.length];
+    b.append(av, el("span", null, c.name));
+    b.onclick = () => { waSelected = waSelected === i ? null : i; waRender(); };
+    box.appendChild(b);
+  });
+
+  // Quick replies for the selected contact
+  const rep = $("waReplies"); rep.replaceChildren();
+  rep.classList.toggle("hidden", waSelected == null);
+  if (waSelected != null && waContacts[waSelected]) {
+    const c = waContacts[waSelected];
+    rep.appendChild(el("div", "section-h", "Message " + c.name));
+    const open = el("button", "chip open", "Open chat with " + c.name);
+    open.onclick = () => location.href = waUrl(c.phone);
+    rep.appendChild(open);
+    waReplies.forEach(t => {
+      const ch = el("button", "chip", t);
+      ch.onclick = () => location.href = waUrl(c.phone, t);
+      rep.appendChild(ch);
+    });
+  }
+
+  // Edit lists
+  const ec = $("waEditContacts"); ec.replaceChildren();
+  waContacts.forEach((c, i) => {
+    const r = el("div", "edit-row");
+    const t = el("div", "txt", c.name); t.appendChild(el("small", null, "+" + c.phone));
+    const d = el("button", "del", "✕"); d.setAttribute("aria-label", "Remove " + c.name);
+    d.onclick = () => { waContacts.splice(i, 1); waSelected = null; waSave(); waRender(); };
+    r.append(t, d); ec.appendChild(r);
+  });
+  const er = $("waEditReplies"); er.replaceChildren();
+  waReplies.forEach((t, i) => {
+    const r = el("div", "edit-row");
+    const d = el("button", "del", "✕"); d.setAttribute("aria-label", "Remove reply");
+    d.onclick = () => { waReplies.splice(i, 1); waSave(); waRender(); };
+    r.append(el("div", "txt", t), d); er.appendChild(r);
+  });
+}
+
+$("waEditBtn").onclick = () => { waEditing = !waEditing; waSelected = null; waRender(); };
+$("waAddContact").onclick = () => {
+  const name = $("waName").value.trim(), phone = normPhone($("waPhone").value);
+  if (!name || phone.length < 8) { toast("Enter a name and a full mobile number"); return; }
+  waContacts.push({ name, phone }); waSave();
+  $("waName").value = ""; $("waPhone").value = ""; waRender();
+  toast("Added " + name + " (+" + phone + ")");
+};
+$("waAddReply").onclick = () => {
+  const t = $("waReplyText").value.trim(); if (!t) return;
+  waReplies.push(t); waSave(); $("waReplyText").value = ""; waRender();
+};
+
+/* ---------- WhatsApp Web car mode (bookmarklet) ---------- */
+// Runs on web.whatsapp.com when the bookmark is tapped. Uses only CSSOM/DOM APIs so the
+// page's security policy doesn't block it. Tap again (or ✕) to turn it off.
+function waCarMode(HUB) {
+  var d = document, id = "hubCarBar";
+  if (location.hostname !== "web.whatsapp.com") { location.href = "https://web.whatsapp.com"; return; }
+  var app = d.getElementById("app") || d.body.firstElementChild;
+  function clear() { var s = app.style; s.transform = ""; s.transformOrigin = ""; s.width = ""; s.height = ""; }
+  var old = d.getElementById(id);
+  if (old) { old.remove(); clear(); return; }
+  var z = 1.3;
+  try { z = parseFloat(localStorage.getItem("hubCarZoom")) || 1.3; } catch (e) {}
+  function set(v) {
+    z = Math.max(1, Math.min(2, Math.round(v * 10) / 10));
+    var s = app.style;
+    s.transformOrigin = "0 0"; s.transform = "scale(" + z + ")";
+    s.width = (100 / z) + "%"; s.height = (100 / z) + "%";
+    try { localStorage.setItem("hubCarZoom", String(z)); } catch (e) {}
+  }
+  set(z);
+  var bar = d.createElement("div"); bar.id = id;
+  bar.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:2147483647;display:flex;gap:8px;opacity:0.92";
+  function btn(label, fn) {
+    var b = d.createElement("button"); b.textContent = label;
+    b.style.cssText = "font:600 20px sans-serif;padding:12px 18px;border:0;border-radius:12px;background:#25d366;color:#000;cursor:pointer";
+    b.onclick = fn; bar.appendChild(b);
+  }
+  btn("← Hub", function () { location.href = HUB; });
+  btn("A−", function () { set(z - 0.1); });
+  btn("A+", function () { set(z + 0.1); });
+  btn("✕", function () { bar.remove(); clear(); });
+  d.documentElement.appendChild(bar);
+}
+const BOOKMARKLET = "javascript:" + encodeURIComponent(
+  "(" + waCarMode.toString() + ")(" + JSON.stringify(REDIRECT) + ");void 0");
+$("waBookmarklet").textContent = BOOKMARKLET;
+$("waBmLink").href = BOOKMARKLET;
+$("waCopyBm").onclick = async () => {
+  try { await navigator.clipboard.writeText(BOOKMARKLET); toast("Bookmarklet copied"); }
+  catch { toast("Couldn't copy here — select the text in the box instead"); }
+};
+waRender();
 
 /* ---------- Startup ---------- */
 (async function init() {
