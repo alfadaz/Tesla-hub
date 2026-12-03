@@ -92,6 +92,23 @@ Tap **🎤** next to the message box (or the Spotify search box), speak, then ta
 
 Once the bridge is set up in the hub, your PC also keeps your **Spotify sign-in**. Connect Spotify once in any browser and the PC takes it over. Every browser with the bridge set up is then signed in automatically, and the car stays signed in even after its browser data is cleared (once you've entered the bridge password again). It's saved in `spotify.json` in the bridge folder; tapping ⚙ twice in the hub's Spotify panel removes it.
 
+## Choosing the read-aloud voice
+
+By default the bridge reads messages in the first British voice Windows offers it. To pick a different one:
+
+1. Look in `bridge.log` for the line **"Voices the bridge can use: …"**.
+2. Open `config.json` in Notepad and add a `"voice"` line with part of the voice's name, for example:
+   ```
+   {
+     "password": "…",
+     "port": 3210,
+     "voice": "George"
+   }
+   ```
+3. Restart the bridge. The log then says **"Read-aloud voice ready: …"** with the voice it chose.
+
+Windows' newer "natural" voices (like *Sonia (Natural)*) are only available to Narrator, so they won't appear in that list.
+
 ## Updating the bridge
 
 When Claude sends a bridge update, run these in an **administrator PowerShell** window:

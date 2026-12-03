@@ -359,8 +359,7 @@ const TTS_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
   'Add-Type -AssemblyName System.Speech',
   '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
-  "$v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'en-GB' } | Select-Object -First 1",
-  'if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }',
+  "$all = @($s.GetInstalledVoices() | Where-Object { $_.Enabled }); $v = $null; if ($env:HUB_TTS_VOICE) { $v = $all | Where-Object { $_.VoiceInfo.Name -like ('*' + $env:HUB_TTS_VOICE + '*') } | Select-Object -First 1 }; if (-not $v) { $v = $all | Where-Object { $_.VoiceInfo.Culture.Name -eq 'en-GB' } | Select-Object -First 1 }; if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }",
   '$s.Rate = 0',
   '$s.SetOutputToWaveFile($env:HUB_TTS_OUT)',
   '$s.Speak($env:HUB_TTS_TEXT)',
@@ -370,9 +369,8 @@ const TTS_SCRIPT = [
 const TTS_WORKER = [
   'Add-Type -AssemblyName System.Speech',
   '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
-  "$v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'en-GB' } | Select-Object -First 1",
-  'if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }',
-  "[Console]::Out.WriteLine('READY|'); [Console]::Out.Flush()",
+  "$all = @($s.GetInstalledVoices() | Where-Object { $_.Enabled }); $v = $null; if ($env:HUB_TTS_VOICE) { $v = $all | Where-Object { $_.VoiceInfo.Name -like ('*' + $env:HUB_TTS_VOICE + '*') } | Select-Object -First 1 }; if (-not $v) { $v = $all | Where-Object { $_.VoiceInfo.Culture.Name -eq 'en-GB' } | Select-Object -First 1 }; if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }",
+  "[Console]::Out.WriteLine('VOICES|' + (($all | ForEach-Object { $_.VoiceInfo.Name }) -join ', ')); [Console]::Out.WriteLine('READY|' + $s.Voice.Name); [Console]::Out.Flush()",
   "while ($true) { $line = [Console]::In.ReadLine(); if ($null -eq $line) { break }; $p = $line.Split('|'); " +
     "try { $t = [IO.File]::ReadAllText($p[0], [Text.Encoding]::UTF8); $s.SetOutputToWaveFile($p[1]); $s.Speak($t); $s.SetOutputToNull(); [Console]::Out.WriteLine('OK|' + $p[1]) } " +
     "catch { try { $s.SetOutputToNull() } catch {}; [Console]::Out.WriteLine('ERR|' + $p[1]) }; [Console]::Out.Flush() }",
@@ -382,7 +380,7 @@ const ttsWaiting = new Map();
 function ttsWorker() {
   if (ttsProc) return ttsProc;
   const exe = process.env.CARHUB_FAKE_WIN === '1' ? (process.env.CARHUB_FAKE_PS || 'powershell.exe') : 'powershell.exe';
-  const proc = spawn(exe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', TTS_WORKER], { windowsHide: true });
+  const proc = spawn(exe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', TTS_WORKER], { windowsHide: true, env: { ...process.env, HUB_TTS_VOICE: config.voice || '' } });
   ttsProc = proc;
   proc.stdout.setEncoding('utf8');
   proc.stdout.on('data', d => {
@@ -392,7 +390,8 @@ function ttsWorker() {
       const line = ttsBuf.slice(0, i).trim(); ttsBuf = ttsBuf.slice(i + 1);
       const bar = line.indexOf('|'); if (bar < 0) continue;
       const status = line.slice(0, bar), out = line.slice(bar + 1);
-      if (status === 'READY') { log('Read-aloud voice ready.'); continue; }
+      if (status === 'VOICES') { log('Voices the bridge can use: ' + (out || 'none')); continue; }
+      if (status === 'READY') { log('Read-aloud voice ready: ' + (out || 'default') + (config.voice ? ' (asked for "' + config.voice + '")' : '')); continue; }
       const w = ttsWaiting.get(out);
       if (w) { ttsWaiting.delete(out); status === 'OK' ? w.resolve() : w.reject(new Error('speech failed')); }
     }
@@ -432,7 +431,7 @@ function speakOnce(text) {
     if (process.platform !== 'win32') return reject(httpError(501, 'Reading aloud needs the bridge on Windows'));
     const out = path.join(os.tmpdir(), 'carhub-tts-' + crypto.randomBytes(6).toString('hex') + '.wav');
     const child = execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', TTS_SCRIPT],
-      { env: { ...process.env, HUB_TTS_OUT: out, HUB_TTS_TEXT: text }, timeout: 30000, windowsHide: true }, err => {
+      { env: { ...process.env, HUB_TTS_OUT: out, HUB_TTS_TEXT: text, HUB_TTS_VOICE: config.voice || '' }, timeout: 30000, windowsHide: true }, err => {
         if (err) { try { fs.unlinkSync(out); } catch {} return reject(httpError(500, "Couldn't create the speech on the PC")); }
         try { const data = fs.readFileSync(out); fs.unlinkSync(out); resolve(data); }
         catch { reject(httpError(500, "Couldn't create the speech on the PC")); }
