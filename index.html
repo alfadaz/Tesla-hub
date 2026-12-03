@@ -393,6 +393,7 @@ const TILES = [
   { name: "Spotify Web", sub: "Full Spotify player", icon: "🎵", color: "#1ed760", url: "https://open.spotify.com" },
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
+const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
 
 /* ---------- Helpers ---------- */
@@ -1465,11 +1466,12 @@ $("waBridgeSave").onclick = async () => {
 };
 $("waBridgeClear").onclick = () => {
   waBridge = null; waOnline = false; waTried = false; waChatsData = []; waView = "list"; waChat = null;
-  store.del("wa_bridge"); $("waBridgeUrl").value = ""; $("waBridgeKey").value = "";
+  store.del("wa_bridge"); $("waBridgeUrl").value = WA_BRIDGE_DEFAULT_URL; $("waBridgeKey").value = "";
   $("waBridgeMsg").textContent = "Bridge removed. Using WhatsApp Web shortcuts.";
   waRender();
 };
-if (waBridge) { $("waBridgeUrl").value = waBridge.url; $("waBridgeKey").value = waBridge.key; }
+$("waBridgeUrl").value = waBridge ? waBridge.url : WA_BRIDGE_DEFAULT_URL;
+if (waBridge) $("waBridgeKey").value = waBridge.key;
 
 $("waEditBtn").onclick = () => {
   waEditing = !waEditing; waSelected = null; waRender();
