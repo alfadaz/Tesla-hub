@@ -185,6 +185,8 @@
     background: var(--panel2); align-self: flex-start; white-space: pre-wrap; word-wrap: break-word; user-select: text; }
   .bubble.me { background: #144d37; align-self: flex-end; }
   .bubble { cursor: pointer; }
+  .bubble.pending { opacity: .75; }
+  .bubble.failed { opacity: 1; outline: 2px solid #e5484d; }
   .bubble.reading { outline: 3px solid #25d366; outline-offset: 2px; }
   .bubble .who { font-size: 13px; font-weight: 700; color: #53bdeb; margin-bottom: 2px; }
   .bubble .when { font-size: 12px; color: var(--muted); margin-top: 4px; text-align: right; }
@@ -1591,12 +1593,25 @@ function waRenderQuick() {
 async function waSendText(text) {
   text = (text || "").trim(); if (!text || !waChat) return;
   $("waSend").disabled = true;
+  if ($("waInput").value.trim() === text) $("waInput").value = "";
+  // Show it immediately with a clock; the live update replaces it once WhatsApp has it
+  const box = $("waMsgs");
+  const pending = el("div", "bubble me pending");
+  pending.appendChild(document.createTextNode(text));
+  const when = el("div", "when", new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " 🕓");
+  pending.appendChild(when);
+  box.querySelectorAll(".msg").forEach(x => x.remove());
+  box.appendChild(pending); box.scrollTop = box.scrollHeight;
   try {
     await bridge("/api/chats/" + encodeURIComponent(waChat.id) + "/send", "POST", { text });
-    toast("Sent to " + (waChat.name || "chat"));
-    if ($("waInput").value.trim() === text) $("waInput").value = "";
-    setTimeout(() => waLoadMsgs(true), 700);
-  } catch (e) { toast(e.message); }
+    when.textContent = when.textContent.replace("🕓", "✓");
+    waLastSig = "";
+    setTimeout(() => waLoadMsgs(true), 1500);            // backup in case the live update is missed
+  } catch (e) {
+    when.textContent = "Not sent — tap Send to try again"; pending.classList.add("failed");
+    if (!$("waInput").value) $("waInput").value = text;
+    toast(e.message);
+  }
   finally { $("waSend").disabled = false; }
 }
 $("waSend").onclick = () => waSendText($("waInput").value);
@@ -1696,6 +1711,10 @@ function waCheckNew(chats) {
 /* ----- New-message banner: 5 seconds, tap to hear it ----- */
 let bnTimer = null, bnItem = null, bnSpeaking = false;
 const bnWho = c => c.isGroup && c.last && c.last.author ? c.last.author + " · " + c.name : c.name;
+function bannerSpeech(c) {
+  const who = c.isGroup && c.last.author ? c.last.author + " in " + c.name : c.name;
+  return forSpeech(who) + " says: " + (forSpeech(c.last.text) || "a message");
+}
 function showBanner(c) {
   if (bnSpeaking) return;
   bnItem = c;
@@ -1705,6 +1724,7 @@ function showBanner(c) {
   $("bnMsg").textContent = c.last.text || "";
   $("bnHint").textContent = "🔊 Tap to hear it";
   $("banner").classList.remove("hidden");
+  prefetchSpeech(bannerSpeech(c));          // get the speech ready before it's tapped
   const bar = $("bnProg");
   bar.style.transition = "none"; bar.style.width = "100%"; void bar.offsetWidth;
   bar.style.transition = "width 5s linear"; bar.style.width = "0%";
@@ -1723,8 +1743,7 @@ async function readAloud(c) {
   bnSpeaking = true;
   $("bnHint").textContent = "🔊 Reading…";
   const bar = $("bnProg"); bar.style.transition = "none"; bar.style.width = "100%";
-  const who = c.isGroup && c.last.author ? c.last.author + " in " + c.name : c.name;
-  const text = forSpeech(who) + " says: " + (forSpeech(c.last.text) || "a message");
+  const text = bannerSpeech(c);
   speechStopped = false;
   $("speakWho").textContent = "🔊 Reading " + c.name + "…"; $("speakBar").classList.remove("hidden");
   await duckSpotify();
@@ -1745,13 +1764,24 @@ function stopSpeech() {
   try { speechSynthesis.cancel(); } catch {}
 }
 // Prefer the PC's Windows voice (works in the car); fall back to the browser's own voices
+const speechCache = new Map();          // text → Promise of a ready-to-play audio URL
+async function fetchSpeechUrl(text) {
+  const r = await fetch(waBridge.url + "/api/speak", { method: "POST",
+    headers: { Authorization: "Bearer " + waBridge.key, "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+  if (!r.ok) throw new Error("speech failed");
+  return URL.createObjectURL(await r.blob());
+}
+function prefetchSpeech(text) {
+  if (!waBridge || speechCache.has(text)) return;
+  speechCache.set(text, fetchSpeechUrl(text).catch(e => { speechCache.delete(text); throw e; }));
+  if (speechCache.size > 15) speechCache.delete(speechCache.keys().next().value);
+}
 async function speakText(text) {
   if (waBridge) {
     try {
-      const r = await fetch(waBridge.url + "/api/speak", { method: "POST",
-        headers: { Authorization: "Bearer " + waBridge.key, "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
-      if (r.ok) {
-        const url = URL.createObjectURL(await r.blob());
+      const cached = speechCache.get(text); speechCache.delete(text);
+      const url = await (cached || fetchSpeechUrl(text));
+      {
         const a = new Audio(url);
         if (speechStopped) { URL.revokeObjectURL(url); return; }
         curAudio = a;
@@ -1898,13 +1928,34 @@ async function listenTo(chats) {
 /* ----- Polling ----- */
 async function waLoadChats() {
   if (!waBridge) return;
+  waLastPoll = Date.now();
   try { const d = await bridge("/api/chats"); waChatsData = d.chats || []; waOnline = true; waStatusMsg = ""; waCheckNew(waChatsData); }
   catch (e) { waOnline = false; waStatusMsg = e.message; }
   waTried = true;
   if (!waEditing) waRender();
 }
+// The PC pushes "something changed" the moment it happens; polling every 5 s is only a backup
+let waES = null, waStreaming = false, waLastPoll = 0, waEvTimer = null;
+function waConnectEvents() {
+  try { if (waES) waES.close(); } catch {}
+  waES = null; waStreaming = false;
+  if (!waBridge || !window.EventSource) return;
+  const es = waES = new EventSource(waBridge.url + "/api/events?key=" + encodeURIComponent(waBridge.key));
+  es.onopen = () => { waStreaming = true; };
+  es.onerror = () => { waStreaming = false; };          // the browser reconnects by itself
+  ["message", "ack", "chats"].forEach(type => es.addEventListener(type, e => {
+    let d = {}; try { d = JSON.parse(e.data || "{}"); } catch {}
+    clearTimeout(waEvTimer);
+    waEvTimer = setTimeout(() => {
+      waLoadChats();
+      if (waView === "chat" && waChat && (!d.chatId || d.chatId === waChat.id)) waLoadMsgs(false);
+    }, 300);
+  }));
+}
 setInterval(() => {
   if (!waBridge || document.hidden || waEditing) return;
+  if (waStreaming && Date.now() - waLastPoll < 30000) return;   // live updates are working
+  waLastPoll = Date.now();
   waLoadChats();
   if (waView === "chat" && waOnline) waLoadMsgs(false);
 }, 5000);
@@ -1918,7 +1969,7 @@ $("waBridgeSave").onclick = async () => {
   $("waBridgeMsg").textContent = "Testing…";
   try {
     const s = await bridge("/api/status", "GET", null, { url, key });
-    waBridge = { url, key }; store.set("wa_bridge", JSON.stringify(waBridge));
+    waBridge = { url, key }; store.set("wa_bridge", JSON.stringify(waBridge)); waConnectEvents();
     $("waBridgeMsg").textContent = s.state === "ready"
       ? "✅ Connected" + (s.me ? " as +" + s.me : "") + ". Saved."
       : "Saved, but WhatsApp on the PC isn't ready yet (" + s.state + ").";
@@ -1929,7 +1980,7 @@ $("waBridgeSave").onclick = async () => {
 };
 $("waBridgeClear").onclick = () => {
   waBridge = null; waOnline = false; waTried = false; waChatsData = []; waView = "list"; waChat = null;
-  store.del("wa_bridge"); $("waBridgeUrl").value = WA_BRIDGE_DEFAULT_URL; $("waBridgeKey").value = "";
+  store.del("wa_bridge"); waConnectEvents(); $("waBridgeUrl").value = WA_BRIDGE_DEFAULT_URL; $("waBridgeKey").value = "";
   $("waBridgeMsg").textContent = "Bridge removed. Using WhatsApp Web shortcuts.";
   waRender();
 };
@@ -1993,7 +2044,7 @@ $("waCopyBm").onclick = async () => {
   try { await navigator.clipboard.writeText(BOOKMARKLET); toast("Bookmarklet copied"); }
   catch { toast("Couldn't copy here — select the text in the box instead"); }
 };
-waRender(); waLoadChats();
+waRender(); waLoadChats(); setTimeout(waConnectEvents, 0);
 
 /* ---------- Panel switcher (compact layout) ---------- */
 function setPane(p) {

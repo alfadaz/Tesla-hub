@@ -83,11 +83,26 @@ client.on('ready', () => {
   me = client.info && client.info.wid ? client.info.wid.user : null;
   log('WhatsApp ready' + (me ? ' as +' + me : '') + '.');
   setTimeout(() => getAsr().catch(e => log('Talk to text unavailable:', e.message)), 5000);
+  setTimeout(() => { try { if (IS_WIN) ttsWorker(); } catch {} }, 3000);
 });
 client.on('auth_failure', m => { state = 'auth_failure'; log('Linking failed:', m); });
 client.on('disconnected', reason => { state = 'disconnected'; log('Disconnected:', reason); scheduleRestart(); });
-client.on('message', () => { chatCache = null; });
-client.on('message_create', () => { chatCache = null; });
+/* ---------- Live updates to the hub (Server-Sent Events) ---------- */
+const sseClients = new Set();
+function emit(type, data) {
+  const msg = 'event: ' + type + '\ndata: ' + JSON.stringify(data || {}) + '\n\n';
+  for (const res of sseClients) { try { res.write(msg); } catch {} }
+}
+const chatOf = m => {
+  const r = m && m.id && m.id.remote;
+  return typeof r === 'string' ? r : (r && r._serialized) || (m && (m.fromMe ? m.to : m.from)) || null;
+};
+client.on('message', m => { chatCache = null; emit('message', { chatId: chatOf(m), fromMe: false }); });
+client.on('message_create', m => { chatCache = null; if (m && m.fromMe) emit('message', { chatId: chatOf(m), fromMe: true }); });
+client.on('message_ack', m => { emit('ack', { chatId: chatOf(m) }); });
+client.on('message_revoke_everyone', m => { chatCache = null; emit('message', { chatId: chatOf(m) }); });
+client.on('unread_count', c => { chatCache = null; emit('chats', { chatId: c && c.id ? c.id._serialized : null }); });
+setInterval(() => { for (const res of sseClients) { try { res.write(': ping\n\n'); } catch {} } }, 25000);
 
 function scheduleRestart(delay = 10000) {
   if (restarting) return;
@@ -337,7 +352,8 @@ async function spotifyToken() {
 }
 
 /* ---------- Read aloud (Windows voices on this PC) ---------- */
-const { execFile } = require('child_process');
+const { execFile, spawn } = require('child_process');
+const IS_WIN = process.platform === 'win32' || process.env.CARHUB_FAKE_WIN === '1';
 const os = require('os');
 const TTS_SCRIPT = [
   "$ErrorActionPreference = 'Stop'",
@@ -350,7 +366,68 @@ const TTS_SCRIPT = [
   '$s.Speak($env:HUB_TTS_TEXT)',
   '$s.Dispose()',
 ].join('; ');
-function speak(text) {
+// One PowerShell process stays running with the voice loaded, so each message only needs the speaking itself
+const TTS_WORKER = [
+  'Add-Type -AssemblyName System.Speech',
+  '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
+  "$v = $s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'en-GB' } | Select-Object -First 1",
+  'if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }',
+  "[Console]::Out.WriteLine('READY|'); [Console]::Out.Flush()",
+  "while ($true) { $line = [Console]::In.ReadLine(); if ($null -eq $line) { break }; $p = $line.Split('|'); " +
+    "try { $t = [IO.File]::ReadAllText($p[0], [Text.Encoding]::UTF8); $s.SetOutputToWaveFile($p[1]); $s.Speak($t); $s.SetOutputToNull(); [Console]::Out.WriteLine('OK|' + $p[1]) } " +
+    "catch { try { $s.SetOutputToNull() } catch {}; [Console]::Out.WriteLine('ERR|' + $p[1]) }; [Console]::Out.Flush() }",
+].join('; ');
+let ttsProc = null, ttsBuf = '';
+const ttsWaiting = new Map();
+function ttsWorker() {
+  if (ttsProc) return ttsProc;
+  const exe = process.env.CARHUB_FAKE_WIN === '1' ? (process.env.CARHUB_FAKE_PS || 'powershell.exe') : 'powershell.exe';
+  const proc = spawn(exe, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', TTS_WORKER], { windowsHide: true });
+  ttsProc = proc;
+  proc.stdout.setEncoding('utf8');
+  proc.stdout.on('data', d => {
+    ttsBuf += d;
+    let i;
+    while ((i = ttsBuf.indexOf('\n')) >= 0) {
+      const line = ttsBuf.slice(0, i).trim(); ttsBuf = ttsBuf.slice(i + 1);
+      const bar = line.indexOf('|'); if (bar < 0) continue;
+      const status = line.slice(0, bar), out = line.slice(bar + 1);
+      if (status === 'READY') { log('Read-aloud voice ready.'); continue; }
+      const w = ttsWaiting.get(out);
+      if (w) { ttsWaiting.delete(out); status === 'OK' ? w.resolve() : w.reject(new Error('speech failed')); }
+    }
+  });
+  proc.stdin.on('error', () => {});
+  proc.on('error', () => {});
+  proc.on('exit', () => {
+    if (ttsProc === proc) ttsProc = null;
+    for (const w of ttsWaiting.values()) w.reject(new Error('speech process stopped'));
+    ttsWaiting.clear();
+  });
+  return proc;
+}
+async function speakFast(text) {
+  const base = path.join(os.tmpdir(), 'carhub-tts-' + crypto.randomBytes(6).toString('hex'));
+  const inFile = base + '.txt', out = base + '.wav';
+  fs.writeFileSync(inFile, text, 'utf8');
+  try {
+    await new Promise((resolve, reject) => {
+      ttsWaiting.set(out, { resolve, reject });
+      setTimeout(() => { if (ttsWaiting.delete(out)) { reject(new Error('speech timed out')); try { ttsProc && ttsProc.kill(); } catch {} } }, 20000);
+      ttsWorker().stdin.write(inFile + '|' + out + '\n');
+    });
+    return fs.readFileSync(out);
+  } finally {
+    try { fs.unlinkSync(inFile); } catch {}
+    try { fs.unlinkSync(out); } catch {}
+  }
+}
+async function speak(text) {
+  if (!IS_WIN) throw httpError(501, 'Reading aloud needs the bridge on Windows');
+  try { return await speakFast(text); }
+  catch (e) { log('Fast speech failed (' + e.message + '), using the slower method.'); return speakOnce(text); }
+}
+function speakOnce(text) {
   return new Promise((resolve, reject) => {
     if (process.platform !== 'win32') return reject(httpError(501, 'Reading aloud needs the bridge on Windows'));
     const out = path.join(os.tmpdir(), 'carhub-tts-' + crypto.randomBytes(6).toString('hex') + '.wav');
@@ -413,6 +490,13 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/pair') return send(res, 200, await pairPage(), 'text/html');
     if (url.pathname === '/api/status') return send(res, 200, { state, me });
+    if (url.pathname === '/api/events' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
+      res.write('retry: 3000\n\nevent: hello\ndata: {"state":"' + state + '"}\n\n');
+      sseClients.add(res);
+      req.on('close', () => sseClients.delete(res));
+      return;
+    }
     if (url.pathname === '/api/transcribe' && req.method === 'POST') return send(res, 200, { text: await transcribe(req) });
 
     if (url.pathname === '/api/speak' && req.method === 'POST') {
