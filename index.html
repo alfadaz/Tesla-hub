@@ -231,6 +231,20 @@
   .bn-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(255,255,255,.08); }
   .bn-bar > div { height: 100%; width: 100%; background: #25d366; }
 
+  /* Listen to new messages */
+  #waUnread { cursor: pointer; }
+  .sheet { position: fixed; inset: 0; background: rgba(0,0,0,.75); z-index: 70; display: grid; place-items: center; padding: 20px; }
+  .sheet-box { width: min(720px, 96vw); max-height: 88vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+  .sheet-box h3 { margin: 0 0 4px; font-size: 24px; }
+  .sheet-box .wa-row { background: var(--panel2); padding: 14px; }
+  .sheet-box .row .btn { flex: 1; padding: 18px; font-size: 20px; }
+  .speakbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 110px; z-index: 75; background: #18241d;
+    border: 2px solid #25d366; border-radius: 40px; padding: 10px 12px 10px 24px; display: flex; align-items: center; gap: 16px;
+    font-size: 19px; font-weight: 700; box-shadow: 0 12px 40px rgba(0,0,0,.6); max-width: 94vw; }
+  .speakbar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .speakbar .btn { padding: 12px 20px; flex-shrink: 0; }
+
   /* ---------- Compact layout (narrow browser, e.g. while driving): one panel + switcher ---------- */
   .switcher { display: none; }
   @media (max-width: 1300px) {
@@ -247,6 +261,7 @@
     .switcher button.active { background: var(--panel2); color: var(--text); border-color: var(--accent); }
     .switcher button[data-pane="wa"].active { border-color: #25d366; }
     .switcher .badge-n { font-size: 17px; padding: 3px 11px; }
+    .switcher #swListen { background: #25d366; color: #000; border-color: #25d366; flex: 0.8; }
   }
 </style>
 </head>
@@ -402,6 +417,7 @@
 <nav class="switcher" id="switcher">
   <button data-pane="spotify">🎵 Spotify</button>
   <button data-pane="wa">💬 WhatsApp <span class="badge-n hidden" id="swUnread"></span></button>
+  <button class="hidden" id="swListen" aria-label="Listen to new messages">🔊 <span id="swListenN"></span> new</button>
 </nav>
 
 <!-- Full-screen now playing -->
@@ -441,6 +457,20 @@
   <button class="btn" id="bnOpen">Open</button>
   <div class="bn-bar"><div id="bnProg"></div></div>
 </div>
+
+<div class="sheet hidden" id="listenSheet">
+  <div class="sheet-box">
+    <h3>🔊 New messages</h3>
+    <div class="msg" style="margin-top:-4px">Tap a chat to hear it.</div>
+    <div id="listenList"></div>
+    <div class="row">
+      <button class="btn primary" id="listenAll">🔊 Read all</button>
+      <button class="btn" id="listenClose">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="speakbar hidden" id="speakBar"><span id="speakWho">🔊 Reading…</span><button class="btn" id="speakStop">■ Stop</button></div>
 
 <div class="toast" id="toast"></div>
 
@@ -1319,6 +1349,8 @@ function waRender() {
   const unread = waLive() ? waChatsData.reduce((n, c) => n + (c.unread || 0), 0) : 0;
   $("waUnread").textContent = unread; $("waUnread").classList.toggle("hidden", !unread);
   $("swUnread").textContent = unread; $("swUnread").classList.toggle("hidden", !unread);
+  $("swListenN").textContent = unread; $("swListen").classList.toggle("hidden", !unread);
+  $("waUnread").title = unread ? "Listen to new messages" : "";
 
   const showStatus = !!waBridge && waTried && !waOnline && !waEditing;
   $("waStatus").classList.toggle("hidden", !showStatus);
@@ -1686,15 +1718,24 @@ async function readAloud(c) {
   const bar = $("bnProg"); bar.style.transition = "none"; bar.style.width = "100%";
   const who = c.isGroup && c.last.author ? c.last.author + " in " + c.name : c.name;
   const text = forSpeech(who) + " says: " + (forSpeech(c.last.text) || "a message");
+  speechStopped = false;
+  $("speakWho").textContent = "🔊 Reading " + c.name + "…"; $("speakBar").classList.remove("hidden");
   await duckSpotify();
   try { await speakText(text); }
   catch (e) { toast(e.message); }
   finally {
     await unduckSpotify();
+    $("speakBar").classList.add("hidden");
     bnSpeaking = false;
     $("bnHint").textContent = "🔊 Tap to hear it again";
     bnTimer = setTimeout(hideBanner, 3000);
   }
+}
+let curAudio = null, speechStopped = false;
+function stopSpeech() {
+  speechStopped = true;
+  if (curAudio) { try { curAudio.pause(); } catch {} }
+  try { speechSynthesis.cancel(); } catch {}
 }
 // Prefer the PC's Windows voice (works in the car); fall back to the browser's own voices
 async function speakText(text) {
@@ -1705,7 +1746,10 @@ async function speakText(text) {
       if (r.ok) {
         const url = URL.createObjectURL(await r.blob());
         const a = new Audio(url);
-        await new Promise(res => { a.onended = a.onerror = res; a.play().catch(res); setTimeout(res, 60000); });
+        if (speechStopped) { URL.revokeObjectURL(url); return; }
+        curAudio = a;
+        await new Promise(res => { a.onended = a.onerror = a.onpause = res; a.play().catch(res); setTimeout(res, 60000); });
+        curAudio = null;
         URL.revokeObjectURL(url);
         return;
       }
@@ -1746,6 +1790,77 @@ $("waSoundBtn").onclick = () => {
   if (waSound) { unlockAudio(); chime(); toast("Message sound on"); } else toast("Message sound off");
 };
 waSoundRender();
+
+/* ----- Listen to new (unread) messages ----- */
+let listening = false;
+function waListen() {
+  if (listening) return;
+  const list = waChatsData.filter(c => c.unread > 0);
+  if (!list.length) { toast("No new messages"); return; }
+  if (list.length === 1) return listenTo(list);
+  const box = $("listenList"); box.replaceChildren();
+  list.forEach(c => {
+    const r = el("div", "wa-row unread");
+    const tx = el("div", "txt");
+    const prev = c.last ? (c.last.author ? c.last.author + ": " : "") + (c.last.text || "") : "";
+    tx.append(el("div", "t", c.name), el("div", "s", prev));
+    const side = el("div", "side"); side.appendChild(el("span", "badge-n", c.unread + " new"));
+    r.append(waAvatar(c.name, hashStr(c.id)), tx, side);
+    r.onclick = () => listenTo([c]);
+    box.appendChild(r);
+  });
+  $("listenAll").onclick = () => listenTo(list);
+  $("listenSheet").classList.remove("hidden");
+}
+$("listenClose").onclick = () => $("listenSheet").classList.add("hidden");
+$("listenSheet").onclick = e => { if (e.target === $("listenSheet")) $("listenSheet").classList.add("hidden"); };
+$("swListen").onclick = waListen;
+$("waUnread").onclick = waListen;
+$("speakStop").onclick = stopSpeech;
+
+// What to say for one chat's unread messages (up to 6)
+async function chatSpeech(c) {
+  const n = Math.min(Math.max(c.unread || 1, 1), 6);
+  let msgs = [];
+  try {
+    const d = await bridge("/api/chats/" + encodeURIComponent(c.id) + "/messages?limit=" + Math.min(n + 15, 60));
+    msgs = waDedupe(d.messages || []).filter(m => !m.fromMe).slice(-n);
+  } catch {}
+  if (!msgs.length && c.last) msgs = [{ text: c.last.text, author: c.last.author }];
+  const say = m => forSpeech(m.text) || "a message";
+  if (c.isGroup) {
+    return forSpeech(c.name) + ". " + (msgs.length === 1 ? "One new message. " : msgs.length + " new messages. ")
+      + msgs.map(m => (m.author ? forSpeech(m.author) + " says: " : "") + say(m)).join(". ");
+  }
+  return forSpeech(c.name) + " says: " + msgs.map(say).join(". Then: ");
+}
+
+async function listenTo(chats) {
+  $("listenSheet").classList.add("hidden");
+  if (listening) return;
+  listening = true; speechStopped = false; unlockAudio();
+  $("speakBar").classList.remove("hidden");
+  await duckSpotify();
+  try {
+    for (const c of chats) {
+      if (speechStopped) break;
+      $("speakWho").textContent = "🔊 Reading " + c.name + "…";
+      const text = await chatSpeech(c);
+      if (speechStopped) break;
+      await speakText(text);
+      if (!speechStopped) {
+        bridge("/api/chats/" + encodeURIComponent(c.id) + "/read", "POST").catch(() => {});
+        c.unread = 0; waRender();
+      }
+    }
+  } catch (e) { toast(e.message); }
+  finally {
+    await unduckSpotify();
+    listening = false;
+    $("speakBar").classList.add("hidden");
+    setTimeout(waLoadChats, 800);
+  }
+}
 
 /* ----- Polling ----- */
 async function waLoadChats() {
@@ -1850,10 +1965,10 @@ waRender(); waLoadChats();
 /* ---------- Panel switcher (compact layout) ---------- */
 function setPane(p) {
   document.body.classList.toggle("show-wa", p === "wa");
-  document.querySelectorAll(".switcher button").forEach(b => b.classList.toggle("active", b.dataset.pane === p));
+  document.querySelectorAll(".switcher button[data-pane]").forEach(b => b.classList.toggle("active", b.dataset.pane === p));
   store.set("pane", p);
 }
-document.querySelectorAll(".switcher button").forEach(b => b.onclick = () => {
+document.querySelectorAll(".switcher button[data-pane]").forEach(b => b.onclick = () => {
   // Tapping WhatsApp again while a chat is open goes back to the list of chats
   if (b.dataset.pane === "wa" && document.body.classList.contains("show-wa") && waView === "chat") return $("waBack").click();
   setPane(b.dataset.pane);
