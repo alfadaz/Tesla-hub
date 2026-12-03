@@ -4,3 +4,4 @@ node_modules/
 .cache/
 config.json
 bridge.log
+media-cache/

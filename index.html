@@ -12,10 +12,11 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
     font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
-  body { display: grid; grid-template-columns: minmax(280px, 0.8fr) minmax(480px, 1.6fr);
+  body { display: grid; grid-template-columns: minmax(480px, 1.6fr) minmax(280px, 0.8fr);
     gap: 24px; padding: 24px; user-select: none; height: 100vh; overflow: hidden; }
   @media (max-width: 900px) { body { grid-template-columns: 1fr; height: auto; overflow: auto; } }
   button { font-family: inherit; }
+  .spotify { order: 1; } .left { order: 2; }
 
   /* Left column */
   .left { display: flex; flex-direction: column; gap: 24px; min-height: 0; overflow-y: auto; padding-right: 4px; }
@@ -188,7 +189,21 @@
   .day { align-self: center; font-size: 13px; color: var(--muted); background: var(--panel2); padding: 4px 12px; border-radius: 10px; }
   body.wa-chatting .tiles { display: none; }
   body.wa-chatting .wa-msgs { height: max(240px, calc(100vh - 470px)); }
-  .wa-quick { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; }
+  .wa-quick { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; scrollbar-width: none; }
+  .wa-quick::-webkit-scrollbar { display: none; }
+  .media-box { position: relative; width: 240px; max-width: 100%; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden;
+    background: #0b0d10; display: grid; place-items: center; cursor: pointer; margin-bottom: 6px; }
+  .media-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .media-box .ph-icon { font-size: 40px; }
+  .media-box .hint { position: absolute; bottom: 8px; left: 8px; font-size: 13px; background: rgba(0,0,0,.6); padding: 3px 8px; border-radius: 8px; }
+  .media-box .play { position: absolute; width: 60px; height: 60px; border-radius: 50%; background: rgba(0,0,0,.6);
+    display: grid; place-items: center; font-size: 26px; color: #fff; }
+  .media-box.sticker { width: 140px; aspect-ratio: 1; background: none; cursor: default; }
+  .media-box.sticker img { object-fit: contain; }
+  .voice { display: flex; align-items: center; gap: 12px; background: none; border: none; color: inherit; font-size: 17px; cursor: pointer; padding: 2px 0; }
+  .voice .pb { width: 46px; height: 46px; border-radius: 50%; background: #25d366; color: #000; display: grid; place-items: center; font-size: 18px; flex-shrink: 0; }
+  .viewer { position: fixed; inset: 0; background: rgba(0,0,0,.95); z-index: 60; display: grid; place-items: center; padding: 40px; }
+  .viewer img, .viewer video { max-width: 92vw; max-height: 86vh; border-radius: 12px; }
   .wa-quick .chip { white-space: nowrap; padding: 12px 16px; font-size: 17px; flex-shrink: 0; }
   .wa-quick .chip.armed { background: #25d366; color: #000; font-weight: 700; }
   .wa-compose { display: flex; gap: 10px; }
@@ -362,6 +377,11 @@
     </div>
     <div class="presets" id="fsPresets"></div>
   </div>
+</div>
+
+<div class="viewer hidden" id="viewer">
+  <button class="btn fs-close" id="viewerClose">✕ Close</button>
+  <div id="viewerBody"></div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -1265,23 +1285,30 @@ async function waOpenChat(id, name) {
 async function waLoadMsgs(forceScroll) {
   const chat = waChat; if (!chat) return;
   try {
-    const d = await bridge("/api/chats/" + encodeURIComponent(chat.id) + "/messages?limit=40");
+    const base = "/api/chats/" + encodeURIComponent(chat.id) + "/messages?limit=40";
+    let d = await bridge(base);
     if (waChat !== chat) return;
     if (d.id) chat.id = d.id;
     if (!chat.name) { chat.name = d.name; $("waChatName").textContent = d.name; }
     const msgs = d.messages || [];
     const sig = msgs.length + ":" + (msgs.length ? msgs[msgs.length - 1].id + msgs[msgs.length - 1].ack : "");
     if (sig === waLastSig) return;
+    if (msgs.some(m => m.media)) {
+      d = await bridge(base + "&thumbs=1").catch(() => d);
+      if (waChat !== chat) return;
+    }
     waLastSig = sig;
     const box = $("waMsgs");
     const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     const nodes = []; let lastDay = "";
-    msgs.forEach(m => {
+    (d.messages || []).forEach(m => {
       const day = new Date(m.ts * 1000).toDateString();
       if (day !== lastDay) { lastDay = day; nodes.push(el("div", "day", waWhen(m.ts).includes(":") ? "Today" : waWhen(m.ts))); }
       const b = el("div", "bubble" + (m.fromMe ? " me" : ""));
       if (m.author) b.appendChild(el("div", "who", m.author));
-      b.appendChild(document.createTextNode(m.text));
+      if (m.media === "ptt" || m.media === "audio") b.appendChild(waVoiceBtn(m));
+      else if (m.media) b.appendChild(waMediaBox(m));
+      b.appendChild(document.createTextNode(m.media ? (m.caption || "") : m.text));
       const time = new Date(m.ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       b.appendChild(el("div", "when", time + (m.fromMe ? (m.ack >= 3 ? " ✓✓ read" : m.ack >= 2 ? " ✓✓" : m.ack >= 1 ? " ✓" : " 🕓") : "")));
       nodes.push(b);
@@ -1291,6 +1318,87 @@ async function waLoadMsgs(forceScroll) {
     if (forceScroll || nearBottom) box.scrollTop = box.scrollHeight;
   } catch (e) {
     if (waChat === chat && !waLastSig) $("waMsgs").replaceChildren(el("div", "msg", e.message));
+  }
+}
+
+/* ----- Photos, videos, voice messages ----- */
+const waBlobs = new Map();
+async function bridgeBlob(path) {
+  let r;
+  try { r = await fetch(waBridge.url + path, { headers: { Authorization: "Bearer " + waBridge.key } }); }
+  catch { throw new Error("Can't reach the PC to load this"); }
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || ("Bridge error " + r.status)); }
+  return URL.createObjectURL(await r.blob());
+}
+function waMediaUrl(id) {
+  if (!waBlobs.has(id)) waBlobs.set(id, bridgeBlob("/api/media/" + encodeURIComponent(id)).catch(e => { waBlobs.delete(id); throw e; }));
+  return waBlobs.get(id);
+}
+function waMediaBox(m) {
+  const box = el("div", "media-box" + (m.media === "sticker" ? " sticker" : ""));
+  if (m.thumb) { const i = el("img"); i.src = m.thumb; box.appendChild(i); }
+  else box.appendChild(el("div", "ph-icon", m.media === "image" ? "📷" : m.media === "sticker" ? "🙂" : "🎥"));
+  if (m.media === "sticker") {
+    waMediaUrl(m.id).then(u => { const i = el("img"); i.src = u; box.replaceChildren(i); }).catch(() => {});
+    return box;
+  }
+  if (m.media === "video" || m.media === "gif") box.appendChild(el("div", "play", "▶"));
+  box.appendChild(el("div", "hint", m.media === "image" ? "Tap to view" : "Tap to play" + (m.duration ? " · " + fmt(m.duration * 1000) : "")));
+  box.onclick = () => waOpenViewer(m);
+  return box;
+}
+let viewerTok = 0;
+async function waOpenViewer(m) {
+  const tok = ++viewerTok;
+  $("viewer").classList.remove("hidden");
+  $("viewerBody").replaceChildren(el("div", "msg", m.media === "image" ? "Loading photo…" : "Loading video…"));
+  try {
+    const u = await waMediaUrl(m.id);
+    if (tok !== viewerTok) return;
+    let node;
+    if (m.media === "image") { node = el("img"); node.src = u; }
+    else {
+      node = el("video"); node.src = u; node.controls = true; node.autoplay = true; node.playsInline = true;
+      if (m.media === "gif") { node.loop = true; node.muted = true; }
+    }
+    $("viewerBody").replaceChildren(node);
+  } catch (e) { if (tok === viewerTok) $("viewerBody").replaceChildren(el("div", "msg", e.message)); }
+}
+function waCloseViewer() {
+  viewerTok++;
+  $("viewerBody").querySelectorAll("video").forEach(v => v.pause());
+  $("viewerBody").replaceChildren();
+  $("viewer").classList.add("hidden");
+}
+$("viewerClose").onclick = waCloseViewer;
+$("viewer").onclick = e => { if (e.target === $("viewer")) waCloseViewer(); };
+
+let waAudio = null, waAudioId = null;
+const waSetPb = (id, t) => document.querySelectorAll(".voice .pb").forEach(p => { if (p.dataset.id === id) p.textContent = t; });
+function waVoiceBtn(m) {
+  const b = el("button", "voice");
+  const pb = el("span", "pb", waAudioId === m.id && waAudio && !waAudio.paused ? "⏸" : "▶"); pb.dataset.id = m.id;
+  b.append(pb, el("span", null, (m.media === "ptt" ? "Voice message" : "Audio") + (m.duration ? " · " + fmt(m.duration * 1000) : "")));
+  b.onclick = () => waToggleVoice(m);
+  return b;
+}
+async function waToggleVoice(m) {
+  if (waAudioId === m.id && waAudio) {
+    if (waAudio.paused) { waAudio.play(); waSetPb(m.id, "⏸"); } else { waAudio.pause(); waSetPb(m.id, "▶"); }
+    return;
+  }
+  if (waAudio) { waAudio.pause(); waSetPb(waAudioId, "▶"); }
+  waAudioId = m.id; waSetPb(m.id, "…");
+  try {
+    const u = await waMediaUrl(m.id);
+    if (waAudioId !== m.id) return;
+    waAudio = new Audio(u);
+    waAudio.onended = () => waSetPb(m.id, "▶");
+    await waAudio.play();
+    waSetPb(m.id, "⏸");
+  } catch (e) {
+    waSetPb(m.id, "▶"); waAudioId = null; waAudio = null;
+    toast(/play|support|source/i.test(e.message) ? "Couldn't play this voice message" : e.message);
   }
 }
 

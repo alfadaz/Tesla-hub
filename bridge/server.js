@@ -150,7 +150,38 @@ async function resolveId(id) {
   return nid._serialized;
 }
 
-async function getMessages(rawId, limit) {
+// Group senders: WhatsApp's newer IDs are long numbers, so look up their real names (cached)
+const nameCache = new Map();
+async function authorName(m) {
+  const d = m._data || {};
+  const id = String(m.author || '');
+  if (!id) return null;
+  const hit = nameCache.get(id);
+  if (hit && Date.now() - hit.at < 3600000) return hit.name;
+  let name = null;
+  try { const c = await client.getContactById(id); name = c.name || c.pushname || c.verifiedName || null; } catch {}
+  if (!name) { try { const c = await m.getContact(); name = c.name || c.pushname || c.verifiedName || null; } catch {} }
+  name = name || d.notifyName || (id.endsWith('@c.us') ? '+' + id.split('@')[0] : 'Someone');
+  nameCache.set(id, { name, at: Date.now() });
+  return name;
+}
+
+const MEDIA_TYPES = new Set(['image', 'video', 'ptt', 'audio', 'sticker', 'gif']);
+function thumbOf(m) {
+  const d = m._data || {};
+  for (const s of [d.body, m.body, d.thumbnail]) {
+    if (looksLikeData(s)) return 'data:image/jpeg;base64,' + s.replace(/\s/g, '');
+  }
+  return null;
+}
+function captionOf(m) {
+  const d = m._data || {};
+  if (d.caption) return d.caption;
+  if (['image', 'video'].includes(m.type) && m.body && !looksLikeData(m.body)) return m.body;
+  return '';
+}
+
+async function getMessages(rawId, limit, withThumbs) {
   const id = await resolveId(rawId);
   let chat = null;
   try { chat = await client.getChatById(id); } catch {}
@@ -159,22 +190,55 @@ async function getMessages(rawId, limit) {
     try { const c = await client.getContactById(id); name = c.name || c.pushname || name; } catch {}
     return { id, name, isGroup: false, messages: [] };
   }
-  const msgs = await chat.fetchMessages({ limit });
-  return {
-    id: chat.id._serialized,
-    name: chat.name || chat.id.user,
-    isGroup: !!chat.isGroup,
-    messages: msgs
-      .map(m => ({
-        id: m.id && m.id._serialized,
-        fromMe: !!m.fromMe,
-        ts: m.timestamp || 0,
-        text: textOf(m),
-        author: chat.isGroup && !m.fromMe ? ((m._data && m._data.notifyName) || String(m.author || '').split('@')[0]) : null,
-        ack: m.ack,
-      }))
-      .filter(m => m.text !== null),
-  };
+  const msgs = (await chat.fetchMessages({ limit })).filter(m => textOf(m) !== null);
+  const out = [];
+  for (const m of msgs) {
+    const d = m._data || {};
+    const media = m.hasMedia && MEDIA_TYPES.has(m.type) ? m.type : null;
+    out.push({
+      id: m.id && m.id._serialized,
+      fromMe: !!m.fromMe,
+      ts: m.timestamp || 0,
+      text: textOf(m),
+      author: chat.isGroup && !m.fromMe ? await authorName(m) : null,
+      ack: m.ack,
+      media,
+      caption: media ? captionOf(m) : undefined,
+      duration: media && d.duration ? Number(d.duration) || null : undefined,
+      thumb: media && withThumbs ? thumbOf(m) : undefined,
+    });
+  }
+  return { id: chat.id._serialized, name: chat.name || chat.id.user, isGroup: !!chat.isGroup, messages: out };
+}
+
+/* ---------- Photos, videos and voice messages (cached on disk for a week) ---------- */
+const MEDIA_DIR = path.join(DIR, 'media-cache');
+const MAX_MEDIA = 80 * 1024 * 1024;
+try { fs.mkdirSync(MEDIA_DIR, { recursive: true }); } catch {}
+function cleanMediaCache() {
+  const cutoff = Date.now() - 7 * 86400000;
+  try {
+    for (const f of fs.readdirSync(MEDIA_DIR)) {
+      const p = path.join(MEDIA_DIR, f);
+      try { if (fs.statSync(p).mtimeMs < cutoff) fs.unlinkSync(p); } catch {}
+    }
+  } catch {}
+}
+cleanMediaCache(); setInterval(cleanMediaCache, 6 * 3600000);
+
+async function getMedia(msgId) {
+  const key = crypto.createHash('sha1').update(msgId).digest('hex');
+  const bin = path.join(MEDIA_DIR, key + '.bin'), meta = path.join(MEDIA_DIR, key + '.json');
+  try { return { type: JSON.parse(fs.readFileSync(meta, 'utf8')).type, data: fs.readFileSync(bin) }; } catch {}
+  const m = await client.getMessageById(msgId);
+  if (!m || !m.hasMedia) { const e = new Error('No photo or video in that message'); e.status = 404; throw e; }
+  const media = await m.downloadMedia();
+  if (!media || !media.data) { const e = new Error('This file is no longer available on your phone'); e.status = 404; throw e; }
+  const data = Buffer.from(media.data, 'base64');
+  if (data.length > MAX_MEDIA) { const e = new Error('This file is too large to show in the car'); e.status = 413; throw e; }
+  const type = (media.mimetype || 'application/octet-stream').split(';')[0];
+  try { fs.writeFileSync(bin, data); fs.writeFileSync(meta, JSON.stringify({ type })); } catch {}
+  return { type, data };
 }
 
 /* ---------- HTTP ---------- */
@@ -244,7 +308,12 @@ const server = http.createServer(async (req, res) => {
     }
     if ((m = url.pathname.match(/^\/api\/chats\/([^/]+)\/messages$/)) && req.method === 'GET') {
       const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 30, 1), 60);
-      return send(res, 200, await getMessages(decodeURIComponent(m[1]), limit));
+      return send(res, 200, await getMessages(decodeURIComponent(m[1]), limit, url.searchParams.get('thumbs') === '1'));
+    }
+    if ((m = url.pathname.match(/^\/api\/media\/([^/]+)$/)) && req.method === 'GET') {
+      const media = await getMedia(decodeURIComponent(m[1]));
+      res.writeHead(200, { 'Content-Type': media.type, 'Content-Length': media.data.length, 'Cache-Control': 'private, max-age=86400' });
+      return res.end(media.data);
     }
     if ((m = url.pathname.match(/^\/api\/chats\/([^/]+)\/send$/)) && req.method === 'POST') {
       const { text } = await readBody(req);
