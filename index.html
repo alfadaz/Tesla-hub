@@ -398,6 +398,7 @@ const TILES = [
   { name: "Spotify Web", sub: "Full Spotify player", icon: "🎵", color: "#1ed760", url: "https://open.spotify.com" },
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
+const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
 
@@ -447,6 +448,7 @@ const SCOPES = [
 ].join(" ");
 const SCOPE_VERSION = "3"; // bump when SCOPES change, forces a fresh sign-in
 $("redir").textContent = REDIRECT;
+$("clientId").value = SPOTIFY_CLIENT_ID || "";
 
 function show(view) {
   ["setup", "login", "player"].forEach(v => $(v).classList.toggle("hidden", v !== view));
@@ -1612,6 +1614,7 @@ waRender(); waLoadChats();
     } catch (e) { toast(e.message); }
     history.replaceState(null, "", REDIRECT);
   }
+  if (!store.get("sp_client_id") && SPOTIFY_CLIENT_ID) store.set("sp_client_id", SPOTIFY_CLIENT_ID);
   if (!store.get("sp_client_id")) return show("setup");
   if (store.get("sp_scope_v") !== SCOPE_VERSION) {
     ["sp_access", "sp_refresh", "sp_expires"].forEach(store.del);
