@@ -1673,7 +1673,11 @@ function setPane(p) {
   document.querySelectorAll(".switcher button").forEach(b => b.classList.toggle("active", b.dataset.pane === p));
   store.set("pane", p);
 }
-document.querySelectorAll(".switcher button").forEach(b => b.onclick = () => setPane(b.dataset.pane));
+document.querySelectorAll(".switcher button").forEach(b => b.onclick = () => {
+  // Tapping WhatsApp again while a chat is open goes back to the list of chats
+  if (b.dataset.pane === "wa" && document.body.classList.contains("show-wa") && waView === "chat") return $("waBack").click();
+  setPane(b.dataset.pane);
+});
 setPane(store.get("pane") === "wa" ? "wa" : "spotify");
 
 /* ---------- Startup ---------- */
