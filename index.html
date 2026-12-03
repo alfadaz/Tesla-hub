@@ -1420,7 +1420,7 @@ async function waLoadMsgs(forceScroll) {
     const box = $("waMsgs");
     const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     const nodes = []; let lastDay = "";
-    (d.messages || []).forEach(m => {
+    waDedupe(d.messages || []).forEach(m => {
       const day = new Date(m.ts * 1000).toDateString();
       if (day !== lastDay) { lastDay = day; nodes.push(el("div", "day", waWhen(m.ts).includes(":") ? "Today" : waWhen(m.ts))); }
       const b = el("div", "bubble" + (m.fromMe ? " me" : ""));
@@ -1438,6 +1438,20 @@ async function waLoadMsgs(forceScroll) {
   } catch (e) {
     if (waChat === chat && !waLastSig) $("waMsgs").replaceChildren(el("div", "msg", e.message));
   }
+}
+
+/* ----- One message can arrive twice (WhatsApp's old and new contact IDs): keep one copy ----- */
+// Message ids look like "true_<chat>_<KEY>" or, in groups, "false_<chat>_<KEY>_<sender>".
+const waMsgKey = m => { const p = String(m.id || "").split("_"); return p.length >= 3 ? p[0] + "_" + p[2] : m.id; };
+const waDetail = m => (m.caption ? 2 : 0) + (m.thumb ? 1 : 0) + (m.text ? m.text.length / 1000 : 0);
+function waDedupe(list) {
+  const byKey = new Map();
+  list.forEach(m => {
+    const k = waMsgKey(m), prev = byKey.get(k);
+    if (!prev) byKey.set(k, m);
+    else if (waDetail(m) > waDetail(prev)) byKey.set(k, { ...m, ts: Math.min(prev.ts, m.ts) || m.ts });
+  });
+  return [...byKey.values()].sort((a, b) => (a.ts || 0) - (b.ts || 0));
 }
 
 /* ----- Photos, videos, voice messages ----- */

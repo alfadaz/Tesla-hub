@@ -196,7 +196,16 @@ async function getMessages(rawId, limit, withThumbs) {
     try { const c = await client.getContactById(id); name = c.name || c.pushname || name; } catch {}
     return { id, name, isGroup: false, messages: [] };
   }
-  const msgs = (await chat.fetchMessages({ limit })).filter(m => textOf(m) !== null);
+  // The same message can be listed twice under WhatsApp's old and new contact IDs: keep the fuller copy
+  const byKey = new Map();
+  for (const m of await chat.fetchMessages({ limit })) {
+    if (textOf(m) === null) continue;
+    const key = (m.fromMe ? 'me:' : 'them:') + (m.id && (m.id.id || m.id._serialized));
+    const prev = byKey.get(key);
+    const detail = x => (captionOf(x) ? 2 : 0) + (x.hasMedia ? 1 : 0) + String(x.body || '').length / 100000;
+    if (!prev || detail(m) > detail(prev)) byKey.set(key, m);
+  }
+  const msgs = [...byKey.values()].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
   const out = [];
   for (const m of msgs) {
     const d = m._data || {};
