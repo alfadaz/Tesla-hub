@@ -257,11 +257,47 @@
   .speakbar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .speakbar .btn { padding: 12px 20px; flex-shrink: 0; }
 
+  /* Car panel */
+  body.show-car #wa { display: none; }
+  body:not(.show-car) #car { display: none; }
+  .seg { display: flex; gap: 10px; }
+  .seg button { flex: 1; height: 56px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel); color: var(--muted);
+    font-size: 19px; font-weight: 700; cursor: pointer; }
+  .seg button.active { background: var(--panel2); color: var(--text); border-color: var(--accent); }
+  .car { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  .car-card { background: var(--panel2); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .car-card h4 { margin: 0; font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  .car-name { font-size: 22px; font-weight: 800; }
+  .car-batt { display: flex; align-items: baseline; gap: 14px; }
+  .car-batt .pct { font-size: 52px; font-weight: 800; line-height: 1; }
+  .car-batt .rng { font-size: 22px; color: var(--muted); }
+  .batt-bar { position: relative; height: 14px; border-radius: 7px; background: #2a2f38; overflow: hidden; }
+  .batt-bar > div { height: 100%; background: var(--accent); }
+  .batt-bar > span { position: absolute; top: 0; bottom: 0; width: 3px; background: #fff; opacity: .7; }
+  .car-line { font-size: 18px; }
+  .car-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .car-row .btn { flex: 1; min-width: 130px; padding: 16px; font-size: 18px; }
+  .btn.on { background: var(--accent); color: #000; border-color: var(--accent); font-weight: 700; }
+  .btn.warn { background: #e5484d; color: #fff; border-color: #e5484d; font-weight: 700; }
+  .stepper { display: flex; align-items: center; gap: 14px; }
+  .stepper .btn { width: 64px; height: 64px; padding: 0; font-size: 28px; }
+  .stepper .val { font-size: 34px; font-weight: 800; min-width: 110px; text-align: center; }
+  .sc-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .sc-row .txt { flex: 1; min-width: 0; }
+  .sc-row .t { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sc-row .s { font-size: 15px; color: var(--muted); }
+  .nav-btn { margin-top: 8px; background: #3e6ae1; color: #fff; border: none; border-radius: 12px; padding: 11px 16px; font-size: 16px; font-weight: 700; cursor: pointer; }
+  .nav-btn:active { transform: scale(.97); }
+  .loc-box { background: rgba(0,0,0,.25); border-radius: 12px; padding: 10px 14px; margin-bottom: 4px; }
+  .loc-box .s { font-size: 14px; color: var(--muted); margin-top: 2px; }
+
   /* ---------- Compact layout (narrow browser, e.g. while driving): one panel + switcher ---------- */
   .switcher { display: none; }
   @media (max-width: 1300px) {
     body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; height: 100vh; overflow: hidden; padding: 14px; gap: 12px; }
-    body.show-wa .spotify, body:not(.show-wa) .left { display: none; }
+    body.show-wa .spotify, body.show-car .spotify, body:not(.show-wa):not(.show-car) .left { display: none; }
+    .seg { display: none !important; }
+    .car { flex: 1; min-height: 0; overflow-y: auto; }
     .clockbox, .tiles { display: none; }
     .left { gap: 0; }
     .wa { flex: 1; min-height: 0; overflow-y: auto; }
@@ -285,6 +321,11 @@
     <div class="date" id="date"></div>
   </div>
   <div class="tiles" id="tiles"></div>
+
+  <div class="seg" id="seg">
+    <button data-pane="wa">💬 WhatsApp</button>
+    <button data-pane="car">🚗 Car</button>
+  </div>
 
   <div class="wa" id="wa">
     <div class="wa-head">
@@ -354,6 +395,14 @@
         <a class="btn" id="waBmLink" href="#" style="text-decoration:none">WhatsApp Car Mode</a>
       </div>
     </div>
+  </div>
+
+  <div class="car" id="car">
+    <div class="wa-head">
+      <h2><span class="dot" id="carDot"></span> Car <span class="msg" id="carAge" style="font-size:15px;font-weight:400"></span></h2>
+      <button class="btn" id="carRefresh" aria-label="Refresh">↻</button>
+    </div>
+    <div id="carBody" style="display:flex;flex-direction:column;gap:14px"></div>
   </div>
 </section>
 
@@ -429,6 +478,7 @@
 <nav class="switcher" id="switcher">
   <button data-pane="spotify">🎵 Spotify</button>
   <button data-pane="wa">💬 WhatsApp <span class="badge-n hidden" id="swUnread"></span></button>
+  <button data-pane="car">🚗 Car</button>
   <button class="hidden" id="swListen" aria-label="Listen to new messages">🔊 <span id="swListenN"></span> new</button>
 </nav>
 
@@ -1318,8 +1368,8 @@ let waOnline = false, waTried = false, waStatusMsg = "";
 let waChatsData = [], waView = "list", waChat = null, waLastSig = "", waArmed = null;
 const waLive = () => !!waBridge && waOnline;
 
-async function bridge(path, method = "GET", body, cfg = waBridge) {
-  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 10000);
+async function bridge(path, method = "GET", body, cfg = waBridge, timeoutMs = 10000) {
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), timeoutMs);
   let r;
   try {
     r = await fetch(cfg.url + path, {
@@ -1474,7 +1524,13 @@ async function waLoadMsgs(forceScroll) {
       if (m.media === "ptt" || m.media === "audio") b.appendChild(waVoiceBtn(m));
       else if (m.media === "document") b.appendChild(waDocBox(m));
       else if (m.media) b.appendChild(waMediaBox(m));
-      b.appendChild(document.createTextNode(m.media ? (m.caption || "") : m.text));
+      if (m.loc) b.appendChild(waLocBox(m.loc));
+      else b.appendChild(document.createTextNode(m.media ? (m.caption || "") : m.text));
+      if (!m.loc && !m.media && carCanNavigate() && looksLikePlace(m.text)) {
+        const nb = el("button", "nav-btn", "🧭 Navigate");
+        nb.onclick = e => { e.stopPropagation(); carNavigate({ text: m.text }); };
+        b.appendChild(el("br")); b.appendChild(nb);
+      }
       const time = new Date(m.ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       b.onclick = () => waReadMessage(m, b, d);
       b.appendChild(el("div", "when", time + (m.fromMe ? (m.ack >= 3 ? " ✓✓ read" : m.ack >= 2 ? " ✓✓" : m.ack >= 1 ? " ✓" : " 🕓") : "")));
@@ -2078,15 +2134,213 @@ waRender(); waLoadChats(); setTimeout(waConnectEvents, 0);
 /* ---------- Panel switcher (compact layout) ---------- */
 function setPane(p) {
   document.body.classList.toggle("show-wa", p === "wa");
+  document.body.classList.toggle("show-car", p === "car");
   document.querySelectorAll(".switcher button[data-pane]").forEach(b => b.classList.toggle("active", b.dataset.pane === p));
+  document.querySelectorAll(".seg button[data-pane]").forEach(b => b.classList.toggle("active", b.dataset.pane === (p === "car" ? "car" : "wa")));
   store.set("pane", p);
+  if (p === "car") carLoad(false);
 }
-document.querySelectorAll(".switcher button[data-pane]").forEach(b => b.onclick = () => {
+document.querySelectorAll(".switcher button[data-pane], .seg button[data-pane]").forEach(b => b.onclick = () => {
   // Tapping WhatsApp again while a chat is open goes back to the list of chats
   if (b.dataset.pane === "wa" && document.body.classList.contains("show-wa") && waView === "chat") return $("waBack").click();
   setPane(b.dataset.pane);
 });
-setPane(store.get("pane") === "wa" ? "wa" : "spotify");
+
+/* ---------- Car (Tesla, through the bridge on your PC) ---------- */
+let carStatus = null, carData = null, carErr = "", carSC = null, carSCErr = "", carBusy = false, carNeedsKey = false;
+let carTempTimer = null, carTempWant = null, carUnlockArmed = 0;
+const carCanNavigate = () => !!(waBridge && carStatus && carStatus.connected);
+const looksLikePlace = t => /\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b/i.test(t || "") || /(maps\.google\.|goo\.gl\/maps|maps\.app\.goo\.gl|maps\.apple\.com|what3words\.com)/i.test(t || "");
+function carAgo(t) {
+  const m = Math.round((Date.now() - t) / 60000);
+  return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.round(m / 60) + " h ago";
+}
+async function carLoadStatus() {
+  if (!waBridge) { carStatus = null; return; }
+  try {
+    const was = carCanNavigate();
+    carStatus = await bridge("/api/tesla/status");
+    if (carCanNavigate() !== was) { waLastSig = ""; if (waView === "chat") waLoadMsgs(false); }
+  } catch {}
+}
+async function carLoad(force) {
+  if (!waBridge) { carStatus = null; carRender(); return; }
+  carErr = "";
+  try {
+    await carLoadStatus();
+    if (!carStatus) throw new Error("Can't reach the PC");
+    if (carStatus.connected) { carRender(); carData = await bridge("/api/tesla/vehicle" + (force ? "?refresh=1" : ""), "GET", null, waBridge, 30000); }
+  } catch (e) { carErr = e.message; }
+  carRender();
+}
+$("carRefresh").onclick = () => carLoad(true);
+function carConnect() {
+  location.href = waBridge.url + "/tesla/login?key=" + encodeURIComponent(waBridge.key) + "&return=" + encodeURIComponent(location.origin + location.pathname);
+}
+async function carSend(steps, label) {
+  if (carBusy) { toast("One moment — still sending the last command"); return false; }
+  carBusy = true; toast(label + "…");
+  try {
+    for (const [cmd, params] of steps) await bridge("/api/tesla/command", "POST", { cmd, params }, waBridge, 90000);
+    toast(label + " ✓"); carNeedsKey = false;
+    setTimeout(() => carLoad(true), 2500);
+    return true;
+  } catch (e) {
+    toast(e.message);
+    if (e.status === 403) { carNeedsKey = true; carRender(); }
+    return false;
+  } finally { carBusy = false; }
+}
+async function carNavigate(b) {
+  if (!carCanNavigate()) { toast("Connect your Tesla in the Car panel first"); return; }
+  toast("Sending to the car…");
+  try { await bridge("/api/tesla/navigate", "POST", b, waBridge, 90000); toast("📍 Sent to the car's sat nav"); }
+  catch (e) { toast(e.message); }
+}
+function waLocBox(l) {
+  const box = el("div", "loc-box");
+  box.appendChild(el("div", null, "📍 " + (l.name || "Shared location")));
+  if (l.address) box.appendChild(el("div", "s", l.address));
+  if (carCanNavigate()) {
+    const nb = el("button", "nav-btn", "🧭 Navigate");
+    nb.onclick = e => { e.stopPropagation(); carNavigate({ lat: l.lat, lon: l.lon, name: [l.name, l.address].filter(Boolean).join(", ") }); };
+    box.appendChild(nb);
+  }
+  return box;
+}
+
+function carRender() {
+  const box = $("carBody"), n = [];
+  const d = carData, st = carStatus;
+  $("carAge").textContent = d && d.at ? "· " + carAgo(d.at) : "";
+  $("carDot").classList.toggle("off", !(st && st.connected) || !!(d && d.asleep));
+  const msg = t => el("div", "msg", t);
+  if (!waBridge) n.push(msg("The car connects through your home PC. Set up the WhatsApp bridge first (WhatsApp → Edit)."));
+  else if (!st) n.push(msg(carErr || "Loading…"), btn("Try again", "btn", () => carLoad(false)));
+  else if (!st.configured) n.push(msg("Tesla isn't set up on your PC yet. Follow the \"Tesla\" section of the bridge setup guide, then come back here."));
+  else if (!st.connected) {
+    n.push(msg("Sign in to Tesla once and your PC will keep the car connected."));
+    const c = btn("🚗 Connect Tesla", "btn primary", carConnect); c.style.padding = "18px"; c.style.fontSize = "20px"; n.push(c);
+  } else if (!d) n.push(msg(carErr || "Loading the car…"));
+  else {
+    if (carErr) n.push(msg("⚠ " + carErr));
+    const tC = c => c == null ? "–" : (d.climate && d.climate.fahrenheit ? Math.round(c * 9 / 5 + 32) + "°F" : (Math.round(c * 10) / 10) + "°");
+    // ----- Status
+    const card = el("div", "car-card");
+    const nm = el("div", "car-name", (d.name || "Tesla") + (d.asleep ? "  💤 asleep" : ""));
+    card.appendChild(nm);
+    if (d.battery != null) {
+      const b = el("div", "car-batt");
+      b.append(el("span", "pct", d.battery + "%"), el("span", "rng", d.range != null ? d.range + " " + d.unit : ""));
+      card.appendChild(b);
+      const bar = el("div", "batt-bar"); const f = el("div"); f.style.width = d.battery + "%"; bar.appendChild(f);
+      if (d.charging && d.charging.limit) { const lm = el("span"); lm.style.left = d.charging.limit + "%"; bar.appendChild(lm); }
+      card.appendChild(bar);
+    }
+    const ch = d.charging || {};
+    const mins = ch.minutesToFull;
+    const chLine = ch.state === "Charging" ? "⚡ Charging" + (ch.power ? " · " + ch.power + " kW" : "") + (mins ? " · full in " + (mins >= 60 ? Math.floor(mins / 60) + "h " : "") + (mins % 60) + "m" : "")
+      : ch.state === "Complete" ? "✅ Charge complete" : ch.state === "Stopped" ? "🔌 Plugged in, not charging"
+      : ch.state === "Disconnected" ? "Not plugged in" : ch.state ? ch.state : "";
+    if (chLine) card.appendChild(el("div", "car-line", chLine + (ch.limit ? " · limit " + ch.limit + "%" : "")));
+    if (d.climate) card.appendChild(el("div", "car-line", "🌡 Inside " + tC(d.climate.inside) + " · Outside " + tC(d.climate.outside) + (d.climate.on ? " · climate on" : "")));
+    card.appendChild(el("div", "car-line", (d.locked ? "🔒 Locked" : "🔓 Unlocked") + (d.sentry ? " · Sentry on" : "")));
+    if (d.asleep) {
+      card.appendChild(msg("Showing the last known values. Controls wake the car automatically."));
+      card.appendChild(btn("Wake & refresh", "btn", async () => {
+        toast("Waking the car…");
+        try { carData = await bridge("/api/tesla/wake", "POST", null, waBridge, 60000); carRender(); } catch (e) { toast(e.message); }
+      }));
+    }
+    n.push(card);
+    // ----- Quick controls
+    const q = el("div", "car-row");
+    const climOn = d.climate && d.climate.on;
+    q.appendChild(btn(climOn ? "❄️ Climate off" : "🔥 Climate on", "btn" + (climOn ? " on" : ""), () => carSend([[climOn ? "climate_off" : "climate_on"]], climOn ? "Turning climate off" : "Turning climate on")));
+    if (d.locked) {
+      const u = btn("🔓 Unlock", "btn", () => {
+        if (Date.now() - carUnlockArmed < 3500) { carUnlockArmed = 0; carSend([["unlock"]], "Unlocking"); return; }
+        carUnlockArmed = Date.now(); u.textContent = "Tap again to unlock"; u.classList.add("warn");
+        setTimeout(() => { u.textContent = "🔓 Unlock"; u.classList.remove("warn"); }, 3500);
+      });
+      q.appendChild(u);
+    } else q.appendChild(btn("🔒 Lock", "btn", () => carSend([["lock"]], "Locking")));
+    n.push(q);
+    // ----- Climate
+    if (d.climate) {
+      const cc = el("div", "car-card"); cc.appendChild(el("h4", null, "Climate"));
+      const stp = el("div", "stepper");
+      const cur = carTempWant != null ? carTempWant : (d.climate.set || 21);
+      const val = el("div", "val", tC(cur));
+      const change = delta => {
+        carTempWant = Math.min(d.climate.max, Math.max(d.climate.min, Math.round(((carTempWant != null ? carTempWant : cur) + delta) * 2) / 2));
+        val.textContent = tC(carTempWant);
+        clearTimeout(carTempTimer);
+        carTempTimer = setTimeout(async () => {
+          const t = carTempWant;
+          const steps = d.climate.on ? [["set_temp", { temp: t }]] : [["set_temp", { temp: t }], ["climate_on"]];
+          await carSend(steps, "Setting " + tC(t)); carTempWant = null;
+        }, 1200);
+      };
+      stp.append(btn("−", "btn", () => change(-0.5)), val, btn("+", "btn", () => change(0.5)));
+      cc.appendChild(stp);
+      const lv = x => ["Off", "Low", "Med", "High"][x] || "Off";
+      const seats = el("div", "car-row");
+      [["Driver", 0, d.climate.seatL], ["Passenger", 1, d.climate.seatR]].forEach(([label, seat, level]) => {
+        const next = (level + 1) % 4;
+        seats.appendChild(btn("🪑 " + label + ": " + lv(level), "btn" + (level ? " on" : ""), () => {
+          const steps = d.climate.on || !next ? [["seat_heater", { seat, level: next }]] : [["climate_on"], ["seat_heater", { seat, level: next }]];
+          carSend(steps, label + " seat " + lv(next).toLowerCase());
+        }));
+      });
+      seats.appendChild(btn("♨️ Wheel " + (d.climate.wheel ? "on" : "off"), "btn" + (d.climate.wheel ? " on" : ""), () => {
+        const on = !d.climate.wheel;
+        carSend(d.climate.on || !on ? [["wheel_heater", { on }]] : [["climate_on"], ["wheel_heater", { on }]], "Steering wheel heat " + (on ? "on" : "off"));
+      }));
+      cc.appendChild(seats);
+      n.push(cc);
+    }
+    // ----- Charging
+    const cg = el("div", "car-card"); cg.appendChild(el("h4", null, "Charging"));
+    const lim = el("div", "car-row");
+    [60, 70, 80, 90, 100].forEach(pc => lim.appendChild(btn(pc + "%", "btn" + (ch.limit === pc ? " on" : ""), () => carSend([["charge_limit", { percent: pc }]], "Charge limit " + pc + "%"))));
+    cg.appendChild(lim);
+    if (ch.state === "Charging") cg.appendChild(btn("⏹ Stop charging", "btn", () => carSend([["charge_stop"]], "Stopping charging")));
+    else if (ch.state && ch.state !== "Disconnected" && ch.state !== "Complete") cg.appendChild(btn("⚡ Start charging", "btn", () => carSend([["charge_start"]], "Starting charging")));
+    n.push(cg);
+    // ----- Superchargers
+    const sc = el("div", "car-card"); sc.appendChild(el("h4", null, "Superchargers nearby"));
+    if (carSC) {
+      if (!carSC.length) sc.appendChild(msg("None found within 50 miles."));
+      carSC.forEach(x => {
+        const r = el("div", "sc-row"); const tx = el("div", "txt");
+        tx.append(el("div", "t", x.name), el("div", "s", (x.dist != null ? x.dist + " " + x.unit + " · " : "") + (x.closed ? "Closed" : x.free + "/" + x.total + " free")));
+        r.appendChild(tx);
+        if (x.lat != null) { const nb = el("button", "nav-btn", "🧭 Go"); nb.style.marginTop = "0"; nb.onclick = () => carNavigate({ lat: x.lat, lon: x.lon, name: "Tesla Supercharger " + x.name }); r.appendChild(nb); }
+        sc.appendChild(r);
+      });
+    } else if (carSCErr) sc.appendChild(msg(carSCErr));
+    sc.appendChild(btn(carSC ? "↻ Refresh Superchargers" : "⚡ Find nearby Superchargers", "btn", async () => {
+      toast("Looking for Superchargers…");
+      try { carSC = (await bridge("/api/tesla/chargers", "GET", null, waBridge, 30000)).superchargers || []; carSCErr = ""; }
+      catch (e) { carSC = null; carSCErr = e.message; }
+      carRender();
+    }));
+    n.push(sc);
+    // ----- Key / proxy help
+    if (!st.proxy) n.push(msg("Car controls need Tesla's command proxy on the PC — see \"Tesla\" in the bridge setup guide. Status and Superchargers work without it."));
+    if (carNeedsKey || !st.proxy) {
+      const k = el("div", "car-card"); k.appendChild(el("h4", null, "Add the hub's key to your car"));
+      k.appendChild(msg("On your phone (with the Tesla app), open this link and approve it, while near the car:"));
+      const code = el("div", "codebox", st.pairUrl || ""); k.appendChild(code);
+      n.push(k);
+    }
+  }
+  box.replaceChildren(...n);
+}
+
+setPane(["wa", "car"].includes(store.get("pane")) ? store.get("pane") : "spotify");
+setTimeout(carLoadStatus, 500);
 
 /* ---------- Startup ---------- */
 (async function init() {
@@ -2096,6 +2350,11 @@ setPane(store.get("pane") === "wa" ? "wa" : "spotify");
     return;
   }
   const q = new URLSearchParams(location.search);
+  if (q.get("tesla") === "connected") {
+    history.replaceState(null, "", REDIRECT);
+    toast("✅ Tesla connected");
+    setPane("car");
+  }
   if (q.get("code")) {
     try {
       await tokenRequest({ grant_type: "authorization_code", code: q.get("code"),

@@ -122,6 +122,13 @@ const TYPE_LABELS = {
   revoked: 'This message was deleted', call_log: '📞 Call', poll_creation: '📊 Poll', gif: 'GIF',
 };
 const HIDDEN_TYPES = new Set(['e2e_notification', 'notification_template', 'gp2', 'protocol', 'ciphertext', 'notification']);
+function locOf(m) {
+  const l = m.location || {}, d = m._data || {};
+  const lat = Number(l.latitude != null ? l.latitude : d.lat), lon = Number(l.longitude != null ? l.longitude : d.lng);
+  if (!isFinite(lat) || !isFinite(lon)) return null;
+  const desc = String(l.description || d.loc || '').split('\n');
+  return { lat, lon, name: l.name || desc[0] || '', address: l.address || desc.slice(1).join(', ') || '' };
+}
 const looksLikeData = s => typeof s === 'string' && s.length > 200 && /^[A-Za-z0-9+/=\s]+$/.test(s);
 
 function textOf(m) {
@@ -132,6 +139,10 @@ function textOf(m) {
   const d = m._data || {};
   let extra = d.caption || '';
   if (!extra && ['image', 'video'].includes(m.type) && m.body && !looksLikeData(m.body)) extra = m.body;
+  if (m.type === 'location') {
+    const l = locOf(m);
+    return '📍 ' + ((l && (l.name || l.address)) || 'Location');
+  }
   if (m.type === 'document') {
     const cap = captionOf(m);
     return '📄 ' + (d.filename || 'Document') + (cap ? ': ' + cap : '');
@@ -241,6 +252,7 @@ async function getMessages(rawId, limit, withThumbs) {
       duration: media && d.duration ? Number(d.duration) || null : undefined,
       thumb: media && media !== 'document' && withThumbs ? thumbOf(m) : undefined,
       filename: media === 'document' ? (d.filename || 'Document') : undefined,
+      loc: m.type === 'location' ? locOf(m) : undefined,
       mime: media === 'document' ? (d.mimetype || '') : undefined,
       size: media === 'document' ? (Number(d.size) || null) : undefined,
     });
@@ -509,6 +521,8 @@ async function pairPage() {
     ${body}<hr><p>Bridge password for the Car Hub: <code>${esc(config.password)}</code></p></body></html>`;
 }
 
+const tesla = require('./tesla')({ DIR, config, log, httpError, readBody, send });
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -519,11 +533,13 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (url.pathname === '/') return send(res, 200, 'Car Hub WhatsApp bridge is running.', 'text/plain');
+    if (await tesla.handlePublic(req, res, url)) return;
 
     if (!authorised(req, url)) { await sleep(1500); return send(res, 401, { error: 'Wrong bridge password' }); }
 
     if (url.pathname === '/pair') return send(res, 200, await pairPage(), 'text/html');
     if (url.pathname === '/api/status') return send(res, 200, { state, me });
+    if (await tesla.handle(req, res, url)) return;
     if (url.pathname === '/api/events' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
       res.write('retry: 3000\n\nevent: hello\ndata: {"state":"' + state + '"}\n\n');

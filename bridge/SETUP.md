@@ -149,6 +149,79 @@ powershell -ExecutionPolicy Bypass -File .\restart-bridge.ps1
 ```
 Your WhatsApp link, password and settings are kept.
 
+## Tesla (Car panel)
+
+The Car panel shows battery, range, charging, temperatures and locks, and lets you control climate, seat heaters, charging and locks, find nearby Superchargers, and send WhatsApp locations and addresses to the car's sat nav. Everything goes through the bridge on your PC, which keeps the Tesla sign-in.
+
+Your bridge address is used throughout: **`media-pc.tail51b559.ts.net`**.
+
+### 1. Create a Tesla developer app
+
+1. Go to **developer.tesla.com** and sign in with your Tesla account. Your Tesla account needs **multi-factor authentication** turned on (Tesla app → Profile → Security).
+2. Create an application (**Request app access** / **Create application**) and fill in:
+   - **Application name:** something unique, e.g. `Car Hub Darren`.
+   - **Description / purpose:** e.g. *Personal dashboard for my own car*.
+   - **OAuth grant type:** *Authorization Code and Machine-to-Machine*.
+   - **Allowed origin URL:** `https://media-pc.tail51b559.ts.net`
+   - **Allowed redirect URI:** `https://media-pc.tail51b559.ts.net/tesla/callback`
+   - **Scopes:** Profile Information, Vehicle Information, Vehicle Location, Vehicle Commands, Vehicle Charging Management.
+   - If it asks for **billing details**, add them: Tesla charges per request but gives a monthly discount that covers personal use of one car.
+3. When the app is created, copy its **Client ID** and **Client Secret**.
+
+### 2. Update the bridge and add the Tesla details
+
+In an **administrator PowerShell** window:
+```
+cd C:\CarHubBridge
+powershell -ExecutionPolicy Bypass -File .\restart-bridge.ps1 -Stop
+Invoke-WebRequest https://raw.githubusercontent.com/alfadaz/Tesla-hub/main/bridge/server.js -OutFile server.js
+Invoke-WebRequest https://raw.githubusercontent.com/alfadaz/Tesla-hub/main/bridge/tesla.js -OutFile tesla.js
+Invoke-WebRequest https://raw.githubusercontent.com/alfadaz/Tesla-hub/main/bridge/package.json -OutFile package.json
+npm.cmd install
+```
+Then add three lines to `config.json` (mind the commas):
+```
+  "teslaClientId": "PASTE CLIENT ID",
+  "teslaClientSecret": "PASTE CLIENT SECRET",
+  "teslaDomain": "media-pc.tail51b559.ts.net"
+```
+
+### 3. Install Tesla's command signer (needed for controls)
+
+Tesla only accepts controls that are signed with your app's key. Tesla's free tool does that, and the bridge runs it for you.
+
+1. Install **Go** from **go.dev/dl** (the Windows installer, default options).
+2. Open a **new** administrator PowerShell window and run:
+   ```
+   $env:GOBIN = "C:\CarHubBridge\tesla"
+   go install github.com/teslamotors/vehicle-command/cmd/tesla-http-proxy@latest
+   ```
+   This takes a minute or two. Check that `C:\CarHubBridge\tesla\tesla-http-proxy.exe` now exists.
+
+### 4. Start the bridge and check
+
+```
+powershell -ExecutionPolicy Bypass -File .\restart-bridge.ps1
+```
+`bridge.log` should say **"Tesla: set up for media-pc.tail51b559.ts.net"**. On your phone (Wi-Fi off), open
+`https://media-pc.tail51b559.ts.net/.well-known/appspecific/com.tesla.3p.public-key.pem` — it should show a short block starting **-----BEGIN PUBLIC KEY-----**. Tesla checks this to confirm the app is yours.
+
+### 5. Connect your Tesla
+
+In the hub, open the **🚗 Car** panel and tap **Connect Tesla**. Sign in to Tesla and approve the permissions. You'll come back to the hub with **"Tesla connected"**, and `bridge.log` will say **"Tesla: app registered"**.
+
+### 6. Add the hub's key to your car (for controls)
+
+On your phone with the Tesla app, open **`https://tesla.com/_ak/media-pc.tail51b559.ts.net`**, near the car, and approve. The car may ask you to tap your key card on the centre console to confirm. You can remove the key any time from the car's **Locks** screen.
+
+Status, Superchargers and Navigate work as soon as you've connected; climate, charging and lock controls need the key.
+
+**Good to know**
+- The hub only reads the car when you open the Car panel or press ↻ (Tesla limits how often apps may read a car each day, and reading costs a little of the monthly allowance). If the car is asleep, it shows the last known values; controls wake it automatically.
+- Heated seats and the steering wheel heater need climate on, so the hub turns climate on first if needed.
+- Unlock needs a second tap to confirm.
+- To disconnect, remove the key from the car's Locks screen and revoke the app in your Tesla account's third-party apps.
+
 ## Looking after it
 
 All of these go in an **administrator PowerShell** window, after typing `cd C:\CarHubBridge`.
