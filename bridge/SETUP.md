@@ -191,12 +191,16 @@ Then add three lines to `config.json` (mind the commas):
 Tesla only accepts controls that are signed with your app's key. Tesla's free tool does that, and the bridge runs it for you.
 
 1. Install **Go** from **go.dev/dl** (the Windows installer, default options).
-2. Open a **new** administrator PowerShell window and run:
+2. Open a **new** administrator PowerShell window and run these one at a time (this downloads Tesla's code and builds the tool into the bridge folder):
    ```
-   $env:GOBIN = "C:\CarHubBridge\tesla"
-   go install github.com/teslamotors/vehicle-command/cmd/tesla-http-proxy@latest
+   cd $env:TEMP
+   Invoke-WebRequest https://github.com/teslamotors/vehicle-command/archive/refs/tags/v0.4.1.zip -OutFile vc.zip
+   Expand-Archive vc.zip -DestinationPath vc -Force
+   cd vc\vehicle-command-0.4.1
+   go build -o C:\CarHubBridge\tesla\tesla-http-proxy.exe .\cmd\tesla-http-proxy
    ```
-   This takes a minute or two. Check that `C:\CarHubBridge\tesla\tesla-http-proxy.exe` now exists.
+   The last step takes a minute or two. `Test-Path C:\CarHubBridge\tesla\tesla-http-proxy.exe` should then say **True**.
+   (The shorter `go install …@latest` doesn't work for this tool, because of how Tesla's code is set up.)
 
 ### 4. Start the bridge and check
 
