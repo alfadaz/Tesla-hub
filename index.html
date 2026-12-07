@@ -1538,7 +1538,7 @@ async function runSearch(q, results) {
   const still = () => lastQuery + "|" + searchType === my;
   try {
     if (type === "all") {
-      const r = await api("/search?type=track,artist,album,playlist,show,episode&limit=10&market=from_token&q=" + encodeURIComponent(lastQuery));
+      const r = await api("/search?type=track,artist,album,playlist,show,episode&limit=10&market=GB&q=" + encodeURIComponent(lastQuery));
       if (!still()) return;
       results.replaceChildren();
       ["track", "artist", "album", "playlist", "show", "episode"].forEach(k => {
@@ -1562,7 +1562,7 @@ async function runSearch(q, results) {
     more.style.marginTop = "14px"; more.style.width = "100%";
     const load = async () => {
       more.textContent = "Loading…"; more.disabled = true;
-      const r = await api("/search?type=" + type + "&limit=10&offset=" + offset + "&market=from_token&q=" + encodeURIComponent(lastQuery));
+      const r = await api("/search?type=" + type + "&limit=10&offset=" + offset + "&market=GB&q=" + encodeURIComponent(lastQuery));
       if (!still()) return;
       const page = r[type + "s"] || {}, items = (page.items || []).filter(Boolean);
       items.forEach(x => holder.appendChild(searchItem(type, x)));
