@@ -283,6 +283,7 @@
   body:not(.show-maps) #maps { display: none; }
   .maps { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
   .nav-map-wrap { position: relative; isolation: isolate; z-index: 0; }
+  .maps, #mapsBody, .nav-map-wrap { overflow-anchor: none; }   /* stop the browser scrolling the page to keep the map in place */
   .nav-map-wrap.rot { overflow: hidden; border-radius: 16px; background: #2a2f38; }
   .nav-map-wrap.rot .nav-map { position: absolute; border-radius: 0; min-height: 0; transition: transform .9s linear; transform-origin: 50% 50%; }
   .nav-map-wrap.rot .leaflet-control-attribution { display: none; }
@@ -1023,7 +1024,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.07-22";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.07-23";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -3870,6 +3871,7 @@ function navStop(silent) {
   navSwitcherLabel();
   if (!silent) { navFitAll(); mapsRender(); }
   if (navMap) navApplyView();
+  const mp = document.querySelector(".maps"); if (mp) mp.scrollTop = 0;
 }
 function navNextPhrases(m, dist) {
   // What we'll say for maneuver m: a long-range warning, a closer warning, then "now"
@@ -4125,7 +4127,7 @@ function mapsRender() {
       else { nav.naming = !nav.naming; mapsRender(); }
     }));
     acts.appendChild(btn("↗ Google Maps", "btn", () => window.open("https://www.google.com/maps/dir/?api=1&destination=" + nav.dest.lat + "," + nav.dest.lon + "&travelmode=driving", "_blank")));
-    acts.appendChild(btn("✕ Clear", "btn", () => { nav.dest = null; nav.route = null; nav.err = ""; nav.query = ""; navUpdateLayers(); mapsRender(); }));
+    acts.appendChild(btn("✕ Clear", "btn", () => { nav.dest = null; nav.route = null; nav.err = ""; nav.query = ""; navUpdateLayers(); mapsRender(); document.querySelector(".maps").scrollTop = 0; }));
     n.push(acts);
     // Save as a favourite with your own name, or set as Home / Work
     if (nav.naming && !saved) {
