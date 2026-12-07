@@ -757,6 +757,20 @@
   body.th-glass .dk-card { background: rgba(255,255,255,.10) !important; border: 1px solid rgba(255,255,255,.22); border-radius: 22px; backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
   body.th-sunset .dk-card { border: 2px solid rgba(255,61,127,.7); border-radius: 16px; } body.th-sunset .dk-ctl button.main { background: linear-gradient(135deg, #ff3d7f, #ff8a3d); color: #fff; }
   body.layout-deck.th-holo .switcher, body.layout-deck.th-neon .switcher { background: rgba(4,10,16,.6) !important; }
+  .car-all-h { margin: 18px 2px 4px; font-size: 18px; color: var(--muted); font-weight: 600; letter-spacing: .5px; }
+  .car-group { padding: 0 !important; overflow: hidden; }
+  .car-group-h { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 16px 18px; background: none; border: none; color: var(--text); font: inherit; font-size: 19px; font-weight: 600; cursor: pointer; text-align: left; }
+  .car-group-h .chev { color: var(--muted); }
+  .car-group-b { padding: 0 18px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .car-sub { font-size: 14px; color: var(--muted); margin-top: 8px; }
+  .car-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .car-row .btn { min-height: 50px; }
+  .car-note { font-size: 14px !important; }
+  .car-val { font-size: 16px; color: var(--muted); }
+  .car-grow { flex: 1; min-width: 160px; }
+  .car-pin, .car-num, .car-txt, .car-time, .car-sel { height: 50px; box-sizing: border-box; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font: inherit; font-size: 17px; padding: 0 12px; }
+  .car-pin { width: 130px; letter-spacing: 4px; } .car-num { width: 100px; } .car-time { width: 130px; } .car-txt { min-width: 180px; }
+  .car-range { flex: 1; min-width: 160px; }
 </style>
 </head>
 <body>
@@ -1026,7 +1040,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.07-27";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.07-28";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -2970,6 +2984,8 @@ function carRender() {
       carRender();
     }));
     n.push(sc);
+    // ----- Everything else the car can do (Tesla's full command list)
+    n.push(...carAllControls(d));
     // ----- Key / proxy help
     if (!st.proxy) n.push(msg("Car controls need Tesla's command proxy on the PC — see \"Tesla\" in the bridge setup guide. Status and Superchargers work without it."));
     if (carNeedsKey || !st.proxy) {
@@ -2980,6 +2996,201 @@ function carRender() {
     }
   }
   box.replaceChildren(...n);
+}
+
+/* ---------- Car: all controls (every command on Tesla's Fleet API list), in groups you open one at a time ---------- */
+let carOpen = store.get("car_open") || "", carArmed = "", carArmedAt = 0, carUpdDelay = 0;
+function carAllControls(d) {
+  const x = d.x || {}, loc = d.location || {}, here = loc.lat != null ? { lat: loc.lat, lon: loc.lon } : null;
+  const out = [el("h3", "car-all-h", "All controls")];
+  const send = (label, cmd, params) => carSend([[cmd, params || {}]], label);
+  // Risky commands need a second tap within 4 seconds
+  const careful = (label, text, cmd, params, cls) => {
+    const k = cmd + JSON.stringify(params || {});
+    const armed = carArmed === k && Date.now() - carArmedAt < 4000;
+    return btn(armed ? "Tap again: " + label : text, "btn" + (armed ? " warn" : "") + (cls ? " " + cls : ""), () => {
+      if (carArmed === k && Date.now() - carArmedAt < 4000) { carArmed = ""; send(label, cmd, params); carRender(); }
+      else { carArmed = k; carArmedAt = Date.now(); carRender(); setTimeout(() => { if (carArmed === k) { carArmed = ""; carRender(); } }, 4100); }
+    });
+  };
+  const b = (text, label, cmd, params, on) => btn(text, "btn" + (on ? " on" : ""), () => send(label, cmd, params));
+  const row = (...xs) => { const r = el("div", "car-row"); r.append(...xs.filter(Boolean)); return r; };
+  const sub = t => el("div", "car-sub", t);
+  const note = t => el("div", "msg car-note", t);
+  const pinBox = (ph) => { const i = el("input"); i.type = "password"; i.inputMode = "numeric"; i.maxLength = 4; i.placeholder = ph || "PIN"; i.className = "car-pin"; i.autocomplete = "off"; return i; };
+  const needPin = (inp, fn) => () => { const v = inp.value.trim(); if (!/^\d{4}$/.test(v)) { toast("Enter the 4-digit PIN first"); inp.focus(); return; } fn(v); };
+  const hhmm = m => m == null ? "" : String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+  const timeBox = (m) => { const i = el("input"); i.type = "time"; i.className = "car-time"; i.value = hhmm(m == null ? 420 : m); return i; };
+  const mins = i => { const [h, mm] = (i.value || "07:00").split(":").map(Number); return h * 60 + mm; };
+  const group = (id, title, build) => {
+    const g = el("div", "car-card car-group" + (carOpen === id ? " open" : ""));
+    const h = el("button", "car-group-h"); h.append(el("span", null, title), el("span", "chev", carOpen === id ? "▴" : "▾"));
+    h.onclick = () => { carOpen = carOpen === id ? "" : id; store.set("car_open", carOpen); carRender(); };
+    g.appendChild(h);
+    if (carOpen === id) { const body = el("div", "car-group-b"); build(body); g.appendChild(body); }
+    return g;
+  };
+
+  out.push(group("access", "🚪 Doors, windows and lights", g => {
+    g.append(sub("Boot and frunk"), row(
+      b("Open frunk", "Opening the frunk", "actuate_trunk", { which_trunk: "front" }, x.frunk),
+      b(x.boot ? "Close boot" : "Open boot", x.boot ? "Closing the boot" : "Opening the boot", "actuate_trunk", { which_trunk: "rear" }, x.boot)));
+    g.append(sub("Windows" + (x.windowsOpen ? " (open)" : "")), row(
+      b("Vent windows", "Venting the windows", "window_control", { command: "vent", ...(here || {}) }),
+      b("Close windows", "Closing the windows", "window_control", { command: "close", ...(here || {}) })));
+    if (x.sunroof !== false) g.append(sub("Sunroof"), row(
+      b("Vent", "Venting the sunroof", "sun_roof_control", { state: "vent" }), b("Close", "Closing the sunroof", "sun_roof_control", { state: "close" }), b("Stop", "Stopping the sunroof", "sun_roof_control", { state: "stop" })));
+    g.append(sub("Charge port"), row(
+      b("Open", "Opening the charge port", "charge_port_door_open", {}, d.charging && d.charging.portOpen), b("Close", "Closing the charge port", "charge_port_door_close")));
+    g.append(sub("Find the car"), row(
+      b("💡 Flash lights", "Flashing the lights", "flash_lights"),
+      careful("Honk the horn", "📯 Honk horn", "honk_horn"),
+      b("🔔 Play locate sound", "Playing a sound", "remote_boombox", { sound: 2000 })));
+    g.append(sub("Garage"), row(here ? b("🏠 HomeLink", "Triggering HomeLink", "trigger_homelink", here) : null));
+    if (!here) g.append(note("HomeLink needs the car's location — refresh the Car panel first."));
+    g.append(sub("Keyless driving"), row(careful("Allow keyless driving", "🔑 Remote start", "remote_start_drive")));
+    g.append(note("Remote start lets the car be driven without a phone key for 2 minutes."));
+  }));
+
+  out.push(group("climate", "🌡️ Climate extras", g => {
+    g.append(sub("Defrost (max heat, front and rear)"), row(
+      b("Defrost on", "Defrost on", "set_preconditioning_max", { on: true, manual_override: true }, x.defrost), b("Off", "Defrost off", "set_preconditioning_max", { on: false, manual_override: true })));
+    const km = { off: 0, on: 1, dog: 2, camp: 3 };
+    g.append(sub("Keep climate on"), row(...[["Off", 0], ["Keep", 1], ["Dog", 2], ["Camp", 3]].map(([t, v]) =>
+      b(t, "Climate keeper: " + t, "set_climate_keeper_mode", { climate_keeper_mode: v, manual_override: true }, km[x.keeper] === v))));
+    g.append(sub("Cabin overheat protection"), row(
+      b("Off", "Overheat protection off", "set_cabin_overheat_protection", { on: false, fan_only: false }, x.cop === "Off"),
+      b("On", "Overheat protection on", "set_cabin_overheat_protection", { on: true, fan_only: false }, x.cop === "On"),
+      b("Fan only", "Overheat protection: fan only", "set_cabin_overheat_protection", { on: true, fan_only: true }, x.cop === "FanOnly")));
+    g.append(sub("Overheat protection starts at"), row(...[["30°C", 1, "Low"], ["35°C", 2, "Medium"], ["40°C", 3, "High"]].map(([t, v, k]) =>
+      b(t, "Overheat protection at " + t, "set_cop_temp", { cop_temp: v }, x.copTemp === k))));
+    g.append(sub("Bioweapon Defense Mode"), row(
+      b("On", "Bioweapon Defense on", "set_bioweapon_mode", { on: true, manual_override: true }, x.bioweapon), b("Off", "Bioweapon Defense off", "set_bioweapon_mode", { on: false, manual_override: true }, !x.bioweapon)));
+    const seatLv = ["Off", "1", "2", "3"];
+    const seat = (name, pos, cur) => { g.append(sub("Seat heat: " + name), row(...seatLv.map((t, lv) => b(t, name + " seat heat " + t.toLowerCase(), "remote_seat_heater_request", { seat_position: pos, level: lv }, cur === lv)))); };
+    if (x.rearSeats !== false) { seat("rear left", 2, x.seatRL); seat("rear middle", 4, x.seatRC); seat("rear right", 5, x.seatRR); }
+    if (x.seatCooling) [["driver", 1], ["passenger", 2]].forEach(([nm, pos]) => g.append(sub("Seat cooling: " + nm), row(...["Off", "1", "2", "3"].map((t, i) =>
+      b(t, nm + " seat cooling " + t.toLowerCase(), "remote_seat_cooler_request", { seat_position: pos, seat_cooler_level: i + 1 })))));
+    g.append(sub("Automatic seat climate"), row(
+      b("Driver auto", "Driver seat: automatic", "remote_auto_seat_climate_request", { auto_seat_position: 1, auto_climate_on: !x.autoSeatL }, x.autoSeatL),
+      b("Passenger auto", "Passenger seat: automatic", "remote_auto_seat_climate_request", { auto_seat_position: 2, auto_climate_on: !x.autoSeatR }, x.autoSeatR)));
+    g.append(sub("Steering wheel heat level"), row(
+      b("Off", "Wheel heat off", "remote_steering_wheel_heat_level_request", { level: 0 }, x.wheelLevel === 0),
+      b("Low", "Wheel heat low", "remote_steering_wheel_heat_level_request", { level: 1 }, x.wheelLevel === 1),
+      b("High", "Wheel heat high", "remote_steering_wheel_heat_level_request", { level: 3 }, x.wheelLevel === 3),
+      b("Auto", "Wheel heat automatic", "remote_auto_steering_wheel_heat_climate_request", { on: !x.autoWheel }, x.autoWheel)));
+    g.append(note("Seat and wheel heat need the climate on (or Keep/Dog/Camp)."));
+  }));
+
+  out.push(group("charge", "⚡ Charging extras", g => {
+    g.append(sub("Charge limit"), row(
+      b("Standard", "Standard charge limit", "charge_standard", {}, x.chargeMode === "standard"), b("Max range", "Max range charging", "charge_max_range", {}, x.chargeMode === "max")));
+    const amps = el("input"); amps.type = "range"; amps.min = 5; amps.max = x.ampsMax || 32; amps.step = 1; amps.value = x.amps || 16; amps.className = "car-range";
+    const al = el("span", "car-val", (x.amps || 16) + " A"); amps.oninput = () => { al.textContent = amps.value + " A"; };
+    g.append(sub("Charging current"), row(amps, al, btn("Set", "btn primary", () => send("Charging at " + amps.value + " A", "set_charging_amps", { charging_amps: Number(amps.value) }))));
+    const st = timeBox(x.schedCharge && x.schedCharge.time);
+    g.append(sub("Start charging at (off-peak)" + (x.schedCharge && x.schedCharge.on ? " — on, " + hhmm(x.schedCharge.time) : "")), row(st,
+      btn("Set", "btn primary", () => send("Scheduled charging at " + st.value, "set_scheduled_charging", { enable: true, time: mins(st) })),
+      b("Off", "Scheduled charging off", "set_scheduled_charging", { enable: false, time: 0 })));
+    const dt = timeBox(x.schedDepart && x.schedDepart.time), ot = timeBox(360);
+    g.append(sub("Ready to leave at" + (x.schedDepart && x.schedDepart.on ? " — on, " + hhmm(x.schedDepart.time) : "")), row(dt, el("span", "car-val", "off-peak ends"), ot));
+    g.append(row(
+      btn("Set departure", "btn primary", () => send("Departure at " + dt.value, "set_scheduled_departure", { enable: true, departure_time: mins(dt), end_off_peak_time: mins(ot), preconditioning_enabled: true, preconditioning_weekdays_only: false, off_peak_charging_enabled: true, off_peak_charging_weekdays_only: false })),
+      b("Off", "Scheduled departure off", "set_scheduled_departure", { enable: false, departure_time: 0, end_off_peak_time: 0 })));
+    // Charge schedules (newer cars)
+    const daysTxt = m => m === 127 ? "every day" : m === 62 ? "weekdays" : m === 65 ? "weekends" : "some days";
+    g.append(sub("Charge schedules"));
+    (x.chargeSchedules || []).forEach(c => g.append(row(el("span", "car-val car-grow", (c.enabled ? "✓ " : "○ ") + (c.start != null ? hhmm(c.start) : "–") + " → " + (c.end != null ? hhmm(c.end) : "–") + ", " + daysTxt(c.days) + (c.oneTime ? " (once)" : "")),
+      careful("Remove", "✕", "remove_charge_schedule", { id: c.id }))));
+    const cs = timeBox(1380), ce = timeBox(360), cd = el("select"); cd.className = "car-sel";
+    [["ALL", "Every day"], ["WEEKDAYS", "Weekdays"], ["SAT,SUN", "Weekends"]].forEach(([v, t]) => { const o = el("option", null, t); o.value = v; cd.appendChild(o); });
+    g.append(row(el("span", "car-val", "From"), cs, el("span", "car-val", "to"), ce, cd));
+    g.append(row(here ? btn("＋ Add charge schedule", "btn", () => send("Adding a charge schedule", "add_charge_schedule",
+      { lat: here.lat, lon: here.lon, start_time: mins(cs), start_enabled: true, end_time: mins(ce), end_enabled: true, days_of_week: cd.value, enabled: true, one_time: false })) : null));
+    g.append(sub("Warm-up (precondition) schedules"));
+    (x.preconSchedules || []).forEach(c => g.append(row(el("span", "car-val car-grow", (c.enabled ? "✓ " : "○ ") + hhmm(c.time) + ", " + daysTxt(c.days) + (c.oneTime ? " (once)" : "")),
+      careful("Remove", "✕", "remove_precondition_schedule", { id: c.id }))));
+    const pt = timeBox(450), pd = cd.cloneNode(true); pd.className = "car-sel";
+    g.append(row(el("span", "car-val", "Ready at"), pt, pd, here ? btn("＋ Add warm-up", "btn", () => send("Adding a warm-up schedule", "add_precondition_schedule",
+      { lat: here.lat, lon: here.lon, precondition_time: mins(pt), days_of_week: pd.value, enabled: true, one_time: false })) : null));
+    if (!here) g.append(note("Adding schedules needs the car's location — refresh the Car panel first."));
+  }));
+
+  out.push(group("media", "🎵 Car media", g => {
+    if (x.nowPlaying) g.append(note("Playing in the car: " + x.nowPlaying));
+    g.append(row(b("⏮", "Previous track", "media_prev_track"), b("⏯", "Play/pause", "media_toggle_playback"), b("⏭", "Next track", "media_next_track")));
+    g.append(sub("Favourites"), row(b("◀ Previous favourite", "Previous favourite", "media_prev_fav"), b("Next favourite ▶", "Next favourite", "media_next_fav")));
+    const vol = el("input"); vol.type = "range"; vol.min = 0; vol.max = 10; vol.step = 0.5; vol.value = x.volume != null ? x.volume : 5; vol.className = "car-range";
+    const vl = el("span", "car-val", String(vol.value)); vol.oninput = () => { vl.textContent = vol.value; };
+    g.append(sub("Volume"), row(b("−", "Volume down", "media_volume_down"), vol, vl, b("＋", "Volume up", "media_volume_up"),
+      btn("Set", "btn primary", () => send("Volume " + vol.value, "adjust_volume", { volume: Number(vol.value) }))));
+    g.append(note("Setting the volume needs someone in the car."));
+  }));
+
+  out.push(group("nav", "🧭 Send to the car's sat nav", g => {
+    const lat = el("input"); lat.type = "text"; lat.placeholder = "Latitude, e.g. 51.4816"; lat.className = "car-txt";
+    const lon = el("input"); lon.type = "text"; lon.placeholder = "Longitude, e.g. -3.1791"; lon.className = "car-txt";
+    g.append(sub("Go to coordinates"), row(lat, lon, btn("Send", "btn primary", () => {
+      const a = parseFloat(lat.value), o = parseFloat(lon.value);
+      if (!isFinite(a) || !isFinite(o)) { toast("Enter a latitude and longitude"); return; }
+      send("Sending to the sat nav", "navigation_gps_request", { lat: a, lon: o, order: 1 });
+    })));
+    const wp = el("input"); wp.type = "text"; wp.placeholder = "Google place IDs, comma separated"; wp.className = "car-txt car-grow";
+    g.append(sub("Route with stops (Google place IDs)"), row(wp, btn("Send", "btn primary", () => {
+      const ids = wp.value.split(",").map(s => s.trim()).filter(Boolean); if (!ids.length) { toast("Enter at least one place ID"); return; }
+      send("Sending the route", "navigation_waypoints_request", { waypoints: ids.map(i => "refId:" + i).join(",") });
+    })));
+    g.append(note("For everyday use, the 🧭 Send to car button in the Sat nav panel is easier."));
+  }));
+
+  out.push(group("security", "🛡️ Security and modes", g => {
+    g.append(sub("Valet Mode" + (x.valet ? " (on)" : "")));
+    const vp = pinBox();
+    g.append(row(vp, btn(x.valet ? "Turn off" : "Turn on", "btn primary", needPin(vp, pin => send(x.valet ? "Valet Mode off" : "Valet Mode on", "set_valet_mode", { on: !x.valet, password: pin }))),
+      careful("Reset the Valet PIN", "Reset PIN", "reset_valet_pin")));
+    const sl = x.speedLimit || {};
+    g.append(sub("Speed Limit Mode" + (sl.active ? " (on, " + sl.mph + " mph)" : "")));
+    const lim = el("input"); lim.type = "number"; lim.min = sl.min || 50; lim.max = sl.max || 120; lim.value = sl.mph || 70; lim.className = "car-num";
+    g.append(row(lim, el("span", "car-val", "mph"), btn("Set limit", "btn", () => send("Speed limit " + lim.value + " mph", "speed_limit_set_limit", { limit_mph: Number(lim.value) }))));
+    const sp = pinBox();
+    g.append(row(sp, btn("Turn on", "btn primary", needPin(sp, pin => send("Speed Limit Mode on", "speed_limit_activate", { pin }))),
+      btn("Turn off", "btn", needPin(sp, pin => send("Speed Limit Mode off", "speed_limit_deactivate", { pin }))),
+      btn("Clear PIN", "btn", needPin(sp, pin => send("Clearing the speed limit PIN", "speed_limit_clear_pin", { pin })))));
+    g.append(row(careful("Clear the speed limit PIN (owner)", "Clear PIN without it (owner)", "speed_limit_clear_pin_admin")));
+    g.append(sub("PIN to Drive"));
+    const pd = pinBox("New PIN");
+    g.append(row(pd, btn("Turn on", "btn primary", needPin(pd, pin => send("PIN to Drive on", "set_pin_to_drive", { on: true, password: pin }))),
+      btn("Turn off", "btn", needPin(pd, pin => send("PIN to Drive off", "set_pin_to_drive", { on: false, password: pin })))));
+    g.append(row(careful("Remove PIN to Drive (owner)", "Remove PIN (owner)", "reset_pin_to_drive_pin"),
+      careful("Reset PIN to Drive (owner)", "Reset and turn off (owner)", "clear_pin_to_drive_admin")));
+    g.append(sub("Parental Controls"));
+    const pp = pinBox(), plim = el("input"); plim.type = "number"; plim.min = 50; plim.max = 120; plim.value = 70; plim.className = "car-num";
+    g.append(row(pp, btn("Turn on", "btn primary", needPin(pp, pin => send("Parental Controls on", "parental_controls_activate", { pin }))),
+      btn("Turn off", "btn", needPin(pp, pin => send("Parental Controls off", "parental_controls_deactivate", { pin })))));
+    g.append(row(plim, el("span", "car-val", "mph"), btn("Set speed limit", "btn", () => send("Parental speed limit " + plim.value + " mph", "parental_controls_set_speed_limit", { limit_mph: Number(plim.value) }))));
+    const ps = el("select"); ps.className = "car-sel";
+    [["SpeedLimit", "Speed limit"], ["Acceleration", "Chill acceleration"], ["SafetyFeatures", "Safety features"], ["Curfew", "Curfew"], ["BrowserBlocked", "Block browser"], ["TheaterBlocked", "Block Theatre"], ["ArcadeBlocked", "Block Arcade"]].forEach(([v, t]) => { const o = el("option", null, t); o.value = v; ps.appendChild(o); });
+    g.append(row(ps, btn("Enable", "btn", () => send(ps.selectedOptions[0].text + " on", "parental_controls_enable_setting", { setting: ps.value, enable: true })),
+      btn("Disable", "btn", () => send(ps.selectedOptions[0].text + " off", "parental_controls_enable_setting", { setting: ps.value, enable: false })),
+      careful("Clear the Parental Controls PIN (owner)", "Clear PIN (owner)", "parental_controls_clear_pin_admin")));
+    g.append(sub("Guest Mode"), row(b("On", "Guest Mode on", "guest_mode", { enable: true }), b("Off", "Guest Mode off", "guest_mode", { enable: false }),
+      careful("Erase the guest's data", "Erase user data", "erase_user_data")));
+    g.append(note("Erase user data only works when the car is parked in Guest Mode."));
+  }));
+
+  out.push(group("software", "⚙️ Car software and name", g => {
+    const u = x.update;
+    g.append(note(u && u.status ? "Software update: " + u.status + (u.version ? " (" + u.version + ")" : "") : "No software update waiting." + (d.software ? " Car is on " + d.software + "." : "")));
+    const when = el("select"); when.className = "car-sel";
+    [[0, "Now"], [1800, "In 30 minutes"], [3600, "In 1 hour"], [7200, "In 2 hours"], [28800, "In 8 hours"]].forEach(([v, t]) => { const o = el("option", null, t); o.value = v; when.appendChild(o); });
+    when.value = String(carUpdDelay);
+    when.onchange = () => { carUpdDelay = Number(when.value); carRender(); };
+    g.append(sub("Install update"), row(when, careful("Install the update " + when.selectedOptions[0].text.toLowerCase(), "Schedule", "schedule_software_update", { offset_sec: carUpdDelay }),
+      b("Cancel countdown", "Cancelling the update countdown", "cancel_software_update")));
+    const nm = el("input"); nm.type = "text"; nm.value = d.name || ""; nm.className = "car-txt car-grow"; nm.maxLength = 40;
+    g.append(sub("Car name"), row(nm, btn("Rename", "btn primary", () => { const v = nm.value.trim(); if (!v) return; send("Renaming the car to " + v, "set_vehicle_name", { vehicle_name: v }); })));
+  }));
+  return out;
 }
 
 /* ---------- Radio (UK stations from the free Radio Browser directory) ---------- */

@@ -143,11 +143,26 @@ When Claude sends a bridge update, run these in an **administrator PowerShell** 
 cd C:\CarHubBridge
 powershell -ExecutionPolicy Bypass -File .\restart-bridge.ps1 -Stop
 Invoke-WebRequest https://raw.githubusercontent.com/alfadaz/Tesla-hub/main/bridge/server.js -OutFile server.js
+Invoke-WebRequest https://raw.githubusercontent.com/alfadaz/Tesla-hub/main/bridge/tesla.js -OutFile tesla.js
 Invoke-WebRequest https://raw.githubusercontent.com/alfadaz/Tesla-hub/main/bridge/package.json -OutFile package.json
 npm.cmd install
 powershell -ExecutionPolicy Bypass -File .\restart-bridge.ps1
 ```
 Your WhatsApp link, password and settings are kept.
+
+### Parental Controls (newer Tesla proxy)
+
+The Car panel's **All controls → Security and modes → Parental Controls** buttons need a newer Tesla command proxy than v0.4.1. To update it (needs Go, as when you first built it):
+```
+cd $env:TEMP
+Invoke-WebRequest https://github.com/teslamotors/vehicle-command/archive/refs/heads/main.zip -OutFile vc.zip -UseBasicParsing
+Expand-Archive vc.zip -DestinationPath vc -Force
+cd vc\vehicle-command-main
+powershell -ExecutionPolicy Bypass -File C:\CarHubBridge\restart-bridge.ps1 -Stop
+go build -o C:\CarHubBridge\tesla\tesla-http-proxy.exe .\cmd\tesla-http-proxy
+powershell -ExecutionPolicy Bypass -File C:\CarHubBridge\restart-bridge.ps1
+```
+Everything else in All controls works with the proxy you already have.
 
 ## Tesla (Car panel)
 

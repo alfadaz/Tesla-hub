@@ -211,13 +211,32 @@ module.exports = function createTesla({ DIR, config, log, httpError, readBody, s
       location: ds.latitude != null ? { lat: ds.latitude, lon: ds.longitude } : null,
       driving: !!(ds.shift_state && ds.shift_state !== 'P'),
       heading: ds.heading != null ? ds.heading : null, speed: ds.speed != null ? ds.speed : null,
+      // Extra state for the "All controls" section of the Car panel
+      x: {
+        frunk: vs.ft, boot: vs.rt, windowsOpen: !!(vs.fd_window || vs.fp_window || vs.rd_window || vs.rp_window),
+        sunroof: !!(d.vehicle_config || {}).sun_roof_installed, valet: !!vs.valet_mode, homelink: !!vs.homelink_nearby,
+        speedLimit: vs.speed_limit_mode ? { active: !!vs.speed_limit_mode.active, mph: vs.speed_limit_mode.current_limit_mph, min: vs.speed_limit_mode.min_limit_mph, max: vs.speed_limit_mode.max_limit_mph } : null,
+        update: vs.software_update ? { status: vs.software_update.status || '', version: vs.software_update.version || '' } : null,
+        bioweapon: !!cl.bioweapon_mode, cop: cl.cabin_overheat_protection || null, copTemp: cl.cop_activation_temperature || null,
+        keeper: cl.climate_keeper_mode || 'off', defrost: !!cl.is_front_defroster_on || cl.defrost_mode > 0,
+        seatRL: cl.seat_heater_rear_left || 0, seatRC: cl.seat_heater_rear_center || 0, seatRR: cl.seat_heater_rear_right || 0,
+        rearSeats: !!(d.vehicle_config || {}).rear_seat_heaters, seatCooling: !!(d.vehicle_config || {}).has_seat_cooling,
+        autoSeatL: !!cl.auto_seat_climate_left, autoSeatR: !!cl.auto_seat_climate_right, autoWheel: !!cl.auto_steering_wheel_heat, wheelLevel: cl.steering_wheel_heat_level,
+        amps: cs.charge_current_request, ampsMax: cs.charge_current_request_max, chargeMode: cs.charge_limit_soc_std != null && cs.charge_limit_soc === cs.charge_limit_soc_max ? 'max' : 'standard',
+        schedCharge: { on: cs.scheduled_charging_mode === 'StartAt', time: cs.scheduled_charging_start_time_minutes != null ? cs.scheduled_charging_start_time_minutes : null },
+        schedDepart: { on: cs.scheduled_departure_time_minutes != null && cs.scheduled_charging_mode === 'DepartBy', time: cs.scheduled_departure_time_minutes != null ? cs.scheduled_departure_time_minutes : null },
+        chargeSchedules: ((d.charge_schedule_data || {}).charge_schedules || []).map(c => ({ id: c.id, name: c.name || '', start: c.start_enabled ? c.start_time : null, end: c.end_enabled ? c.end_time : null, days: c.days_of_week, enabled: !!c.enabled, oneTime: !!c.one_time })),
+        preconSchedules: ((d.preconditioning_schedule_data || {}).precondition_schedules || []).map(c => ({ id: c.id, name: c.name || '', time: c.precondition_time, days: c.days_of_week, enabled: !!c.enabled, oneTime: !!c.one_time })),
+        volume: vs.media_info ? vs.media_info.audio_volume : null, volumeMax: vs.media_info ? vs.media_info.audio_volume_max : 11,
+        nowPlaying: vs.media_info ? [vs.media_info.now_playing_title, vs.media_info.now_playing_artist].filter(Boolean).join(' · ') : '',
+      },
     };
   }
   async function vehicleData(force) {
     const v = await vin();
     if (!force && cache && Date.now() - cacheAt < 120000) return cache;
     const r = await fleet('/api/1/vehicles/' + v + '/vehicle_data?endpoints=' +
-      encodeURIComponent('charge_state;climate_state;drive_state;location_data;vehicle_state;gui_settings'));
+      encodeURIComponent('charge_state;climate_state;drive_state;location_data;vehicle_state;gui_settings;vehicle_config;charge_schedule_data;preconditioning_schedule_data'));
     if (r.status === 408) {                                  // asleep: keep the last known values
       cache = { ...(cache || { name: st.vname || 'Tesla' }), asleep: true, checkedAt: Date.now() };
       cacheAt = Date.now();
@@ -226,6 +245,17 @@ module.exports = function createTesla({ DIR, config, log, httpError, readBody, s
     if (r.status !== 200 || !r.json || !r.json.response) throw httpError(502, 'Could not read the car (' + why(r) + ')');
     cache = summarise(r.json.response); cacheAt = Date.now(); save();
     return cache;
+  }
+
+  async function restCommand(cmd, body) {
+    const v = await vin();
+    await wake(v);
+    const r = await fleet('/api/1/vehicles/' + v + '/command/' + cmd, 'POST', body);
+    const resp = r.json && r.json.response;
+    if (r.status === 200 && resp && (resp.result || OK_REASONS.test(resp.reason || ''))) { cacheAt = 0; return { ok: true, note: resp.reason || '', data: resp }; }
+    const text = (r.json && (r.json.error || (resp && resp.reason))) || r.text || '';
+    if (/vehicle_command_protocol|signed|unsigned/i.test(text)) throw httpError(502, 'Your car needs this command signed, and Tesla\'s proxy on the PC can\'t sign it yet');
+    throw httpError(502, 'The car said: ' + (String(text).slice(0, 160) || ('error ' + r.status)));
   }
 
   /* ---------- Commands (signed through the proxy) ---------- */
@@ -242,10 +272,31 @@ module.exports = function createTesla({ DIR, config, log, httpError, readBody, s
     lock: ['door_lock'],
     unlock: ['door_unlock'],
   };
+  // Every command on Tesla's Fleet API list can be sent as-is (simple values only)
+  const TESLA_COMMANDS = new Set(('actuate_trunk add_charge_schedule add_precondition_schedule adjust_volume auto_conditioning_start auto_conditioning_stop ' +
+    'cancel_software_update charge_max_range charge_port_door_close charge_port_door_open charge_standard charge_start charge_stop clear_pin_to_drive_admin ' +
+    'door_lock door_unlock erase_user_data flash_lights guest_mode honk_horn media_next_fav media_next_track media_prev_fav media_prev_track ' +
+    'media_toggle_playback media_volume_down media_volume_up navigation_gps_request navigation_request navigation_sc_request navigation_waypoints_request ' +
+    'parental_controls_activate parental_controls_clear_pin_admin parental_controls_deactivate parental_controls_enable_setting parental_controls_set_speed_limit ' +
+    'remote_auto_seat_climate_request remote_auto_steering_wheel_heat_climate_request remote_boombox remote_seat_cooler_request remote_seat_heater_request ' +
+    'remote_start_drive remote_steering_wheel_heat_level_request remote_steering_wheel_heater_request remove_charge_schedule remove_precondition_schedule ' +
+    'reset_pin_to_drive_pin reset_valet_pin schedule_software_update set_bioweapon_mode set_cabin_overheat_protection set_charge_limit set_charging_amps ' +
+    'set_climate_keeper_mode set_cop_temp set_pin_to_drive set_preconditioning_max set_scheduled_charging set_scheduled_departure set_sentry_mode set_temps ' +
+    'set_valet_mode set_vehicle_name speed_limit_activate speed_limit_clear_pin speed_limit_clear_pin_admin speed_limit_deactivate speed_limit_set_limit ' +
+    'sun_roof_control trigger_homelink upcoming_calendar_entries window_control').split(' '));
+  // These aren't signed by Tesla's proxy, so they go to Tesla's servers directly
+  const REST_COMMANDS = new Set(['navigation_gps_request', 'navigation_sc_request', 'navigation_waypoints_request', 'upcoming_calendar_entries',
+    'remote_boombox', 'sun_roof_control', 'remote_steering_wheel_heat_level_request', 'remote_auto_steering_wheel_heat_climate_request']);
+  const cleanParams = p => {
+    const out = {};
+    for (const [k, v] of Object.entries(p || {})) if (/^[a-z_]{1,40}$/.test(k) && ['string', 'number', 'boolean'].includes(typeof v)) out[k] = typeof v === 'string' ? v.slice(0, 500) : v;
+    return out;
+  };
   const OK_REASONS = /already_set|is_charging|not_charging|complete|requested/;
   async function command(name, params) {
-    const c = COMMANDS[name];
+    const c = COMMANDS[name] || (TESLA_COMMANDS.has(name) ? [name, cleanParams] : null);
     if (!c) throw httpError(400, 'Unknown car command');
+    if (REST_COMMANDS.has(c[0])) return restCommand(c[0], c[1] ? c[1](params || {}) : {});
     if (!startProxy()) throw httpError(501, 'Car controls need Tesla\'s command proxy on the PC — see "Tesla" in the setup guide');
     const v = await vin();
     await wake(v);
@@ -256,6 +307,8 @@ module.exports = function createTesla({ DIR, config, log, httpError, readBody, s
       try { r = await proxyRequest('/api/1/vehicles/' + v + '/command/' + c[0], 'POST', tok, body); break; }
       catch (e) { if (attempt) throw httpError(502, "Couldn't reach Tesla's command proxy on the PC"); await sleep(2000); }
     }
+    // An older proxy that doesn't know a command: try Tesla's servers instead
+    if (r.status === 400 && /invalid_command|not implemented|unrecognized/i.test(r.text || JSON.stringify(r.json || ''))) return restCommand(c[0], body);
     const resp = r.json && r.json.response;
     if (r.status === 200 && resp && (resp.result || OK_REASONS.test(resp.reason || ''))) {
       cacheAt = 0;
