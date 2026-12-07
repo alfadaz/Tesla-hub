@@ -285,7 +285,7 @@
   .nav-map-wrap { position: relative; isolation: isolate; z-index: 0; }
   .maps, #mapsBody, .nav-map-wrap { overflow-anchor: none; }   /* stop the browser scrolling the page to keep the map in place */
   .nav-map-wrap.rot { overflow: hidden; border-radius: 16px; background: #2a2f38; }
-  .nav-map-wrap.rot .nav-map { position: absolute; border-radius: 0; min-height: 0; transition: transform .9s linear; transform-origin: 50% 50%; }
+  .nav-map-wrap.rot .nav-map { position: absolute !important; border-radius: 0; min-height: 0; transition: transform .9s linear; transform-origin: 50% 50%; }
   .nav-map-wrap.rot .leaflet-control-attribution { display: none; }
   .nav-attr { display: none; position: absolute; right: 8px; bottom: 6px; z-index: 500; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: rgba(255,255,255,.75); color: #333; }
   .nav-map-wrap.rot .nav-attr { display: block; }
@@ -294,7 +294,7 @@
   .nav-compass { display: block; transition: transform .9s linear; line-height: 0; }
   .nav-view-lbl { position: absolute; right: 4px; bottom: 3px; font-size: 11px; font-weight: 800; color: var(--accent); }
   body.map-full .nav-map-wrap.rot { border-radius: 0; }
-  .nav-map { width: 100%; height: 52vh; min-height: 260px; border-radius: 16px; background: var(--panel2); overflow: hidden; }
+  .nav-map { position: relative; width: 100%; height: 52vh; min-height: 260px; border-radius: 16px; background: var(--panel2); overflow: hidden; }
   .nav-map.night { background: #1a1a1a; }
   .nav-map.night .osm-base { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); }
   .nav-fabs { position: absolute; right: 12px; top: 12px; z-index: 500; display: flex; flex-direction: column; gap: 10px; }
@@ -1024,7 +1024,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.07-23";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.07-24";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -3443,7 +3443,8 @@ function navApplyView() {
     navMapEl.style.transform = (tilt ? "perspective(" + Math.round(D * 0.9) + "px) rotateX(52deg) " : "") + "rotate(" + (-nav.viewHeading) + "deg)";
     key = [W, H, D, tilt].join(",");
   } else {
-    navMapWrap.style.height = ""; navMapEl.style.cssText = ""; navMapEl.className = "nav-map" + (navNight && !navSat ? " night" : "");
+    // Undo only what the driving view set (Leaflet keeps its own inline styles on the map, which must stay)
+    navMapWrap.style.height = ""; ["width", "height", "left", "top", "transform"].forEach(k => navMapEl.style.removeProperty(k));
   }
   if (key !== navViewKey) { navViewKey = key; navMap.invalidateSize({ pan: false }); }
   navCompass.style.transform = "rotate(" + (on ? -nav.viewHeading : 0) + "deg)";
