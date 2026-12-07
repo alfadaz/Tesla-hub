@@ -262,6 +262,17 @@
   body.show-car #wa, body.show-radio #wa { display: none; }
   body:not(.show-car) #car { display: none; }
   body:not(.show-radio) #radio { display: none; }
+  body.show-maps #wa { display: none; }
+  body:not(.show-maps) #maps { display: none; }
+  .maps { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .map-frame { width: 100%; height: 46vh; min-height: 260px; border: 0; border-radius: 16px; background: #2a2f38; }
+  .map-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+  .map-chips::-webkit-scrollbar { display: none; }
+  .map-chips .chipb { white-space: nowrap; flex-shrink: 0; }
+  .map-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .map-actions .btn { flex: 1; min-width: 140px; padding: 16px; font-size: 18px; }
+  .map-actions .nav-btn { flex: 1; min-width: 160px; margin: 0; padding: 16px; font-size: 18px; }
+  .map-route { font-size: 17px; color: var(--muted); }
   .radio { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
   .radio-now { display: flex; align-items: center; gap: 14px; background: var(--panel2); border-radius: 16px; padding: 12px; }
   .rn-logo, .rlogo { width: 64px; height: 64px; border-radius: 12px; background: #2a2f38; flex-shrink: 0; display: grid; place-items: center;
@@ -312,7 +323,9 @@
   .switcher { display: none; }
   @media (max-width: 1300px) {
     body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; height: 100vh; overflow: hidden; padding: 14px; gap: 12px; }
-    body.show-wa .spotify, body.show-car .spotify, body.show-radio .spotify, body:not(.show-wa):not(.show-car):not(.show-radio) .left { display: none; }
+    body.show-wa .spotify, body.show-car .spotify, body.show-radio .spotify, body.show-maps .spotify, body:not(.show-wa):not(.show-car):not(.show-radio):not(.show-maps) .left { display: none; }
+    .maps { flex: 1; min-height: 0; overflow-y: auto; }
+    .map-frame { height: max(220px, calc(100vh - 470px)); }
     .radio { flex: 1; min-height: 0; overflow-y: auto; }
     .seg { display: none !important; }
     .car { flex: 1; min-height: 0; overflow-y: auto; }
@@ -344,6 +357,7 @@
     <button data-pane="wa">💬 WhatsApp</button>
     <button data-pane="car">🚗 Car</button>
     <button data-pane="radio">📻 Radio</button>
+    <button data-pane="maps">🗺 Maps</button>
   </div>
 
   <div class="wa" id="wa">
@@ -444,6 +458,13 @@
     </div>
     <div class="radio-list" id="radioList"></div>
   </div>
+
+  <div class="maps" id="maps">
+    <div class="wa-head">
+      <h2><span class="dot" id="mapsDot"></span> Maps</h2>
+    </div>
+    <div id="mapsBody" style="display:flex;flex-direction:column;gap:12px"></div>
+  </div>
 </section>
 
 <section class="spotify">
@@ -520,6 +541,7 @@
   <button data-pane="wa">💬 WhatsApp <span class="badge-n hidden" id="swUnread"></span></button>
   <button data-pane="car">🚗 Car</button>
   <button data-pane="radio">📻 Radio</button>
+  <button data-pane="maps">🗺 Maps</button>
   <button class="hidden" id="swListen" aria-label="Listen to new messages">🔊 <span id="swListenN"></span> new</button>
 </nav>
 
@@ -585,6 +607,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
+const MAPS_API_KEY = "";   // Google Maps Embed API key (restricted to this site); can also be entered in the Maps panel
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
 
@@ -2180,11 +2203,13 @@ function setPane(p) {
   document.body.classList.toggle("show-wa", p === "wa");
   document.body.classList.toggle("show-car", p === "car");
   document.body.classList.toggle("show-radio", p === "radio");
+  document.body.classList.toggle("show-maps", p === "maps");
   document.querySelectorAll(".switcher button[data-pane]").forEach(b => b.classList.toggle("active", b.dataset.pane === p));
-  document.querySelectorAll(".seg button[data-pane]").forEach(b => b.classList.toggle("active", b.dataset.pane === (p === "car" || p === "radio" ? p : "wa")));
+  document.querySelectorAll(".seg button[data-pane]").forEach(b => b.classList.toggle("active", b.dataset.pane === (["car", "radio", "maps"].includes(p) ? p : "wa")));
   store.set("pane", p);
   if (p === "car") carLoad(false);
   if (p === "radio") radioShowTab(radioTab);
+  if (p === "maps") mapsRender();
 }
 document.querySelectorAll(".switcher button[data-pane], .seg button[data-pane]").forEach(b => b.onclick = () => {
   // Tapping WhatsApp again while a chat is open goes back to the list of chats
@@ -2247,6 +2272,9 @@ function waLocBox(l) {
   const box = el("div", "loc-box");
   box.appendChild(el("div", null, "📍 " + (l.name || "Shared location")));
   if (l.address) box.appendChild(el("div", "s", l.address));
+  const mb = el("button", "nav-btn", "🗺 Map"); mb.style.marginRight = "8px"; mb.style.background = "#2a2f38";
+  mb.onclick = e => { e.stopPropagation(); mapsShow({ name: l.name || "Shared location", q: l.lat + "," + l.lon, address: l.address }); };
+  box.appendChild(mb);
   if (carCanNavigate()) {
     const nb = el("button", "nav-btn", "🧭 Navigate");
     nb.onclick = e => { e.stopPropagation(); carNavigate({ lat: l.lat, lon: l.lon, name: [l.name, l.address].filter(Boolean).join(", ") }); };
@@ -2626,7 +2654,125 @@ $("rnStop").onclick = () => radioStop();
 $("rnFav").onclick = () => { if (radioSt) toggleFav(radioSt); };
 $("rnVol").oninput = e => { radioAudio.volume = e.target.value / 100; store.set("radio_vol", e.target.value); };
 
-setPane(["wa", "car", "radio"].includes(store.get("pane")) ? store.get("pane") : "spotify");
+/* ---------- Maps (Google Maps Embed API: free, needs a key restricted to this site) ---------- */
+let mapsKey = MAPS_API_KEY || store.get("maps_key") || "";
+let mapsPlaces = waLoad("maps_places", []);         // saved: { name, q }
+let mapsRecent = waLoad("maps_recent", []);         // recent destinations: { name, q }
+let mapsDest = null, mapsFrom = "", mapsDirections = false, mapsAvoid = store.get("maps_avoid") === "1", mapsHere = null;
+const mapsSave = () => { store.set("maps_places", JSON.stringify(mapsPlaces)); store.set("maps_recent", JSON.stringify(mapsRecent)); };
+const EMBED = "https://www.google.com/maps/embed/v1/";
+function mapsOrigin() {
+  if (mapsFrom) return { q: mapsFrom, label: mapsFrom };
+  if (carData && carData.location) return { q: carData.location.lat + "," + carData.location.lon, label: "the car" };
+  if (mapsHere) return { q: mapsHere.lat + "," + mapsHere.lon, label: "your location" };
+  return null;
+}
+function mapsUrl() {
+  const k = "key=" + encodeURIComponent(mapsKey) + "&region=GB&language=en-GB";
+  const o = mapsOrigin();
+  if (mapsDest && mapsDirections && o) {
+    return EMBED + "directions?" + k + "&origin=" + encodeURIComponent(o.q) + "&destination=" + encodeURIComponent(mapsDest.q) +
+      "&mode=driving&units=imperial" + (mapsAvoid ? "&avoid=highways" : "");
+  }
+  if (mapsDest) return EMBED + "place?" + k + "&q=" + encodeURIComponent(mapsDest.q);
+  if (o && !mapsFrom) return EMBED + "view?" + k + "&center=" + encodeURIComponent(o.q) + "&zoom=13";
+  return EMBED + "view?" + k + "&center=51.4816,-3.1791&zoom=11";        // Cardiff until we know where you are
+}
+function mapsShow(dest, directions) {
+  mapsDest = dest; mapsDirections = !!directions;
+  if (dest) {
+    mapsRecent = [dest, ...mapsRecent.filter(x => x.q !== dest.q)].slice(0, 8); mapsSave();
+  }
+  setPane("maps");
+}
+function mapsLocate() {                                   // fall back to the browser's location if there's no car location
+  if (mapsHere || !navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(pos => { mapsHere = { lat: pos.coords.latitude, lon: pos.coords.longitude }; if (document.body.classList.contains("show-maps") && !mapsDest) mapsRender(); }, () => {}, { timeout: 8000, maximumAge: 300000 });
+}
+function mapsRender() {
+  const box = $("mapsBody"), n = [], msg = t => el("div", "msg", t);
+  if (!mapsKey) {
+    n.push(msg("Maps needs a free Google Maps key. Create one (steps in the setup guide, \"Google Maps\"), then paste it here:"));
+    const inp = el("input"); inp.type = "text"; inp.placeholder = "Google Maps API key"; inp.setAttribute("autocapitalize", "off");
+    n.push(inp, btn("Save key", "btn primary", () => {
+      const k = inp.value.trim(); if (!k) return;
+      mapsKey = k; store.set("maps_key", k); mapsRender();
+    }));
+    box.replaceChildren(...n); return;
+  }
+  if (!carData && carCanNavigate()) bridge("/api/tesla/vehicle", "GET", null, waBridge, 30000).then(d => { carData = d; if (!mapsDest) mapsRender(); }).catch(() => {});
+  if (!(carData && carData.location)) mapsLocate();
+
+  // Search
+  const inp = el("input"); inp.type = "search"; inp.placeholder = "Search a place, address or postcode"; inp.setAttribute("autocapitalize", "off");
+  if (mapsDest) inp.value = mapsDest.name;
+  const go = () => { const q = inp.value.trim(); if (q) mapsShow({ name: q, q }, false); };
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+  const row = el("div", "search-row"); row.appendChild(inp);
+  if (waBridge) { const mic = el("button", "btn mic", "🎤"); mic.onclick = () => dictate(inp, mic, true); row.appendChild(mic); }
+  row.appendChild(btn("Go", "btn primary", go));
+  n.push(row);
+
+  // Saved + recent
+  const chips = el("div", "map-chips");
+  mapsPlaces.forEach(p => chips.appendChild(btn("★ " + p.name, "chipb", () => mapsShow(p, true))));
+  mapsRecent.filter(r => !mapsPlaces.some(p => p.q === r.q)).slice(0, 6).forEach(r => chips.appendChild(btn("🕘 " + r.name, "chipb", () => mapsShow(r, false))));
+  if (chips.children.length) n.push(chips);
+
+  // Map
+  const f = el("iframe", "map-frame"); f.src = mapsUrl(); f.loading = "lazy"; f.referrerPolicy = "no-referrer-when-downgrade";
+  f.setAttribute("allowfullscreen", ""); f.title = "Google Map";
+  n.push(f);
+
+  if (mapsDest) {
+    const o = mapsOrigin();
+    n.push(el("div", "map-route", mapsDirections
+      ? (o ? "Route from " + o.label + " to " + mapsDest.name + (mapsAvoid ? " · avoiding motorways" : "") : "Add a start point to see the route")
+      : mapsDest.name));
+    const acts = el("div", "map-actions");
+    if (!mapsDirections) acts.appendChild(btn("🚗 Directions", "btn primary", () => { mapsDirections = true; mapsRender(); }));
+    else {
+      acts.appendChild(btn(mapsAvoid ? "✓ Avoiding motorways" : "Avoid motorways", "btn" + (mapsAvoid ? " on" : ""), () => { mapsAvoid = !mapsAvoid; store.set("maps_avoid", mapsAvoid ? "1" : "0"); mapsRender(); }));
+    }
+    if (carCanNavigate()) { const nb = el("button", "nav-btn", "🧭 Send to car"); nb.onclick = () => carNavigate({ text: mapsDest.q }); acts.appendChild(nb); }
+    const ext = "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(mapsDest.q) + (o ? "&origin=" + encodeURIComponent(o.q) : "") + "&travelmode=driving";
+    acts.appendChild(btn("↗ Open in Google Maps", "btn", () => window.open(ext, "_blank")));
+    const saved = mapsPlaces.some(p => p.q === mapsDest.q);
+    acts.appendChild(btn(saved ? "★ Saved" : "☆ Save place", "btn" + (saved ? " on" : ""), () => {
+      if (saved) { mapsPlaces = mapsPlaces.filter(p => p.q !== mapsDest.q); mapsSave(); mapsRender(); return; }
+      const nm = mapsDest.name;
+      mapsPlaces.push({ name: nm, q: mapsDest.q }); mapsSave(); toast("★ Saved " + nm); mapsRender();
+    }));
+    acts.appendChild(btn("✕ Clear", "btn", () => { mapsDest = null; mapsDirections = false; mapsRender(); }));
+    n.push(acts);
+    if (mapsDirections) {
+      // Start point: car (default) or typed
+      const fr = el("div", "search-row");
+      const fi = el("input"); fi.type = "text"; fi.placeholder = "Start from: " + (carData && carData.location ? "the car (default)" : "type a place or postcode"); fi.value = mapsFrom;
+      fr.append(fi, btn("Set start", "btn", () => { mapsFrom = fi.value.trim(); mapsRender(); }));
+      if (mapsFrom) fr.appendChild(btn("Use car", "btn", () => { mapsFrom = ""; mapsRender(); }));
+      n.push(fr);
+    }
+  } else n.push(msg("Search for somewhere, or tap a saved or recent place. ★ saved places open straight to directions."));
+
+  // Manage saved places (rename Home/Work etc.)
+  if (mapsPlaces.length) {
+    const m = el("div", "car-card"); m.appendChild(el("h4", null, "Saved places"));
+    mapsPlaces.forEach((p, i) => {
+      const r = el("div", "edit-row");
+      const nm = el("input"); nm.type = "text"; nm.value = p.name; nm.style.flex = "1";
+      nm.onchange = () => { mapsPlaces[i].name = nm.value.trim() || p.name; mapsSave(); mapsRender(); };
+      const d = el("button", "del", "✕"); d.onclick = () => { mapsPlaces.splice(i, 1); mapsSave(); mapsRender(); };
+      r.append(nm, el("small", "msg", p.q.length > 24 ? "" : p.q), d); m.appendChild(r);
+    });
+    m.appendChild(el("div", "msg", "Tip: rename a saved place to Home or Work."));
+    n.push(m);
+  }
+  $("mapsDot").classList.toggle("off", !mapsOrigin());
+  box.replaceChildren(...n);
+}
+
+setPane(["wa", "car", "radio", "maps"].includes(store.get("pane")) ? store.get("pane") : "spotify");
 setTimeout(carLoadStatus, 500);
 
 /* ---------- Startup ---------- */

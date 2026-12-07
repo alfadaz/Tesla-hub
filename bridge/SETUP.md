@@ -226,6 +226,19 @@ Status, Superchargers and Navigate work as soon as you've connected; climate, ch
 - Unlock needs a second tap to confirm.
 - To disconnect, remove the key from the car's Locks screen and revoke the app in your Tesla account's third-party apps.
 
+## Google Maps (Maps panel)
+
+The Maps panel uses Google's **Maps Embed API**, which is free with unlimited use but needs a key.
+
+1. Go to **console.cloud.google.com** and sign in with your personal Google account.
+2. Create a project (top bar → project picker → **New project**, name it `Car Hub`).
+3. Open **APIs & Services → Library**, search for **Maps Embed API** and press **Enable**. If Google asks you to set up billing, do so — the Embed API itself doesn't charge.
+4. Open **APIs & Services → Credentials → Create credentials → API key**. Then **Edit** the key:
+   - **Application restrictions:** *Websites*, and add `https://alfadaz.github.io/*`
+   - **API restrictions:** *Restrict key*, tick only **Maps Embed API**.
+   Save. With these restrictions the key only works on your hub, so it's safe to keep in the hub's code.
+5. Copy the key and paste it into the hub's **🗺 Maps** panel (or ask Claude to build it in, so every browser has it).
+
 ## Looking after it
 
 All of these go in an **administrator PowerShell** window, after typing `cd C:\CarHubBridge`.
