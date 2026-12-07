@@ -697,6 +697,50 @@
   body.th-sunset .kb-key.kb-wide { background: rgba(45,226,230,.16); color: #c9fbfc; }
   @media (max-width: 700px) { body.th-sunset .switcher button { font-size: 13px !important; } }
   .theme-tile .sw.sunset { background: linear-gradient(180deg, #2a0e4a, #d6336c 60%, #ff8a3d) !important; }
+  /* ================= Layouts (⚙ Settings → Layout). "Classic" = one panel + bottom bar; "Deck" = side rail + live dock ================= */
+  .switcher .sw-lb { white-space: nowrap; }
+  .rail-top { display: none; }
+  .dock { display: none; }
+  @media (min-width: 900px) {
+    body.layout-deck { grid-template-columns: 92px minmax(0, 1fr) 300px !important; grid-template-rows: minmax(0, 1fr) !important; }
+    body.layout-deck .left, body.layout-deck .spotify { grid-column: 2; grid-row: 1; }
+    body.layout-deck .switcher { grid-column: 1; grid-row: 1; order: 0; flex-direction: column; min-height: 0; padding: 8px 6px !important; gap: 6px !important; overflow: hidden; }
+    body.layout-deck .switcher button { flex: 0 0 74px !important; height: 74px !important; flex-direction: column !important; gap: 2px !important; font-size: 12px !important; padding: 0 !important; position: relative; }
+    body.layout-deck .switcher .sw-ic { font-size: 24px; line-height: 1; }
+    body.layout-deck .switcher .sw-lb { font-size: 12px; max-width: 78px; overflow: hidden; text-overflow: ellipsis; }
+    body.layout-deck .switcher #swUnread { position: absolute; top: 4px; right: 4px; font-size: 11px !important; padding: 1px 6px !important; }
+    body.layout-deck .switcher #swListen { order: 1; flex: 0 0 56px !important; height: 56px !important; font-size: 12px !important; }
+    body.layout-deck .switcher #swSettings { order: 2; margin-top: auto; flex: 0 0 60px !important; height: 60px !important; min-width: 0 !important; }
+    body.layout-deck .rail-top { display: flex; flex-direction: column; align-items: center; padding: 6px 0 8px; }
+    body.layout-deck #railClock { font-size: 19px; font-weight: 700; color: var(--text); }
+    body.layout-deck #railTemp { font-size: 12px; color: var(--muted); }
+    body.layout-deck .dock { display: flex; grid-column: 3; grid-row: 1; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; }
+  }
+  .dk-card { display: flex; flex-direction: column; gap: 8px; width: 100%; box-sizing: border-box; text-align: left; background: var(--panel); color: var(--text);
+    border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; font: inherit; cursor: pointer; box-shadow: var(--shadow); }
+  .dk-h { display: flex; justify-content: space-between; align-items: center; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); }
+  .dk-row { display: flex; align-items: center; gap: 12px; }
+  .dk-big { font-size: 26px; font-weight: 700; line-height: 1.05; }
+  .dk-t { font-size: 17px; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .dk-s { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dk-arrow { width: 56px; height: 56px; flex-shrink: 0; border-radius: 50%; border: 2px solid var(--accent); color: var(--accent); display: grid; place-items: center; font-size: 30px; }
+  .dk-art { width: 100%; aspect-ratio: 1; max-height: 170px; object-fit: cover; border-radius: 10px; background: var(--panel2); display: block; }
+  .dk-art.ph { display: grid; place-items: center; font-size: 40px; }
+  .dk-ctl { display: flex; justify-content: center; gap: 12px; }
+  .dk-ctl button { width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--line); background: var(--panel2); color: var(--text); font-size: 20px; cursor: pointer; }
+  .dk-ctl button.main { width: 62px; height: 62px; background: var(--accent); color: var(--on-accent); border: none; font-size: 24px; }
+  .dk-bar { height: 4px; border-radius: 2px; background: var(--panel2); overflow: hidden; } .dk-bar > div { height: 100%; background: var(--accent); width: 0; }
+  .dk-msg { border-color: #f5a623 !important; } .dk-msg .dk-h { color: #f5a623; }
+  .dk-listen { align-self: flex-start; border: none; border-radius: 8px; background: #f5a623; color: #1a1002; font: inherit; font-size: 14px; font-weight: 700; padding: 8px 14px; cursor: pointer; }
+  .dk-batt { display: flex; align-items: center; gap: 12px; }
+  body.th-holo .dk-card { border: 1px solid rgba(34,211,238,.4); border-radius: 0; clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+  body.th-holo .dk-ctl button { border-radius: 0; background: transparent; border-color: rgba(34,211,238,.5); } body.th-holo .dk-ctl button.main { border-radius: 50%; background: rgba(34,211,238,.15); border: 2px solid #22d3ee; color: #e6fcff; box-shadow: 0 0 16px rgba(34,211,238,.4); }
+  body.th-holo .switcher .rail-top, body.th-neon .switcher .rail-top { color: var(--accent); }
+  body.th-ambient .dk-card { border-radius: 20px; border-top: 2px solid var(--accent); }
+  body.th-neon .dk-card { border: 2px solid var(--accent); border-radius: 16px; box-shadow: 0 0 16px rgba(236,72,153,.3); }
+  body.th-glass .dk-card { background: rgba(255,255,255,.10) !important; border: 1px solid rgba(255,255,255,.22); border-radius: 22px; backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+  body.th-sunset .dk-card { border: 2px solid rgba(255,61,127,.7); border-radius: 16px; } body.th-sunset .dk-ctl button.main { background: linear-gradient(135deg, #ff3d7f, #ff8a3d); color: #fff; }
+  body.layout-deck.th-holo .switcher, body.layout-deck.th-neon .switcher { background: rgba(4,10,16,.6) !important; }
 </style>
 </head>
 <body>
@@ -893,14 +937,16 @@
 </section>
 
 <nav class="switcher" id="switcher">
-  <button data-pane="spotify">🎵 Spotify</button>
-  <button data-pane="wa">💬 WhatsApp <span class="badge-n hidden" id="swUnread"></span></button>
-  <button data-pane="car">🚗 Car</button>
-  <button data-pane="radio">📻 Radio</button>
-  <button data-pane="maps">🗺 Maps</button>
+  <div class="rail-top"><div id="railClock"></div><div id="railTemp"></div></div>
+  <button data-pane="spotify"><span class="sw-ic">🎵</span><span class="sw-lb">Spotify</span></button>
+  <button data-pane="wa"><span class="sw-ic">💬</span><span class="sw-lb">WhatsApp</span> <span class="badge-n hidden" id="swUnread"></span></button>
+  <button data-pane="car"><span class="sw-ic">🚗</span><span class="sw-lb">Car</span></button>
+  <button data-pane="radio"><span class="sw-ic">📻</span><span class="sw-lb">Radio</span></button>
+  <button data-pane="maps"><span class="sw-ic">🗺</span><span class="sw-lb">Maps</span></button>
   <button class="theme-btn" id="swSettings" aria-label="Settings"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="upd-dot hidden" id="updDot"></span></button>
   <button class="hidden" id="swListen" aria-label="Listen to new messages">🔊 <span id="swListenN"></span> new</button>
 </nav>
+<aside class="dock" id="dock" aria-label="Live dock"></aside>
 
 <!-- Full-screen now playing -->
 <div class="fs hidden" id="fs">
@@ -964,7 +1010,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.07-19";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.07-20";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -990,6 +1036,7 @@ function tick() {
   const d = new Date();
   $("clock").textContent = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   $("date").textContent = d.toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" });
+  if ($("railClock")) $("railClock").textContent = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 tick(); setInterval(tick, 10000);
 
@@ -2705,6 +2752,7 @@ waRender(); waLoadChats(); setTimeout(waConnectEvents, 0);
 /* ---------- Panel switcher (compact layout) ---------- */
 function setPane(p) {
   kbClose();
+  setTimeout(() => { try { lastDockSig = ""; renderDock(); } catch {} }, 0);
   document.body.classList.toggle("show-wa", p === "wa");
   document.body.classList.toggle("show-car", p === "car");
   document.body.classList.toggle("show-radio", p === "radio");
@@ -3839,8 +3887,10 @@ function navSwitcherLabel() {
   document.querySelectorAll('.switcher button[data-pane="maps"], .seg button[data-pane="maps"]').forEach(b => {
     if (nav.active && nav.route && !nav.arrived) {
       const m = nav.route.mans[nav.next];
-      b.textContent = navArrow(m) + " " + (m ? fmtDist(Math.max(0, m.at - nav.along)) : "");
-    } else b.textContent = "🗺 Maps";
+      const t = m ? fmtDist(Math.max(0, m.at - nav.along)) : "";
+      if (b.closest(".switcher")) { b.replaceChildren(el("span", "sw-ic", navArrow(m)), el("span", "sw-lb", t)); } else b.textContent = navArrow(m) + " " + t;
+    } else if (b.closest(".switcher")) b.replaceChildren(el("span", "sw-ic", "🗺"), el("span", "sw-lb", "Maps"));
+    else b.textContent = "🗺 Maps";
   });
 }
 function navRenderLive() {
@@ -4045,6 +4095,15 @@ function openSettings() {
   const draw = () => {
     const n = [];
     const head = el("div", "wa-head"); head.append(el("h3", null, "Settings"), btn("✕", "btn", close)); n.push(head);
+    // Layout
+    const lc = el("div", "nav-card"); lc.appendChild(el("div", "nav-dest", "Layout"));
+    const lg = el("div", "set-seg");
+    [["classic", "Classic"], ["deck", "Deck"]].forEach(([k, label]) => lg.appendChild(btn(label, "set-opt" + (layoutId === k ? " active" : ""), () => { setLayout(k); draw(); })));
+    lc.appendChild(lg);
+    lc.appendChild(el("div", "s", layoutId === "deck"
+      ? "Deck: apps down the left, and a live panel on the right showing directions, music, new messages and the battery, whatever you're doing." + (innerWidth < 900 ? " (Needs a wider screen, so you'll see Classic here.)" : "")
+      : "Classic: one app at a time, with the buttons along the bottom."));
+    n.push(lc);
     // Theme
     const tc = el("div", "nav-card"); tc.appendChild(el("div", "nav-dest", "Theme"));
     const tg = el("div", "theme-grid");
@@ -4106,6 +4165,89 @@ function openSettings() {
   draw(); sh.appendChild(box); document.body.appendChild(sh);
 }
 $("swSettings").onclick = openSettings;
+
+/* ---------- Layouts: Classic (one panel + bottom bar) or Deck (side rail + live dock) ---------- */
+let layoutId = store.get("layout") === "deck" ? "deck" : "classic";
+const deckOn = () => layoutId === "deck" && innerWidth >= 900;
+function setLayout(id) {
+  layoutId = id; store.set("layout", id);
+  document.body.classList.toggle("layout-deck", id === "deck");
+  lastDockSig = ""; renderDock();
+  if (typeof navMap !== "undefined" && navMap) setTimeout(() => navMap.invalidateSize(), 60);
+}
+let lastDockSig = "";
+const curPane = () => store.get("pane") || "spotify";
+function renderDock() {
+  const dock = $("dock");
+  if (!deckOn()) { if (dock.childElementCount) dock.replaceChildren(); lastDockSig = ""; return; }
+  const pane = curPane(), cards = [], sig = [];
+  // Next turn (while navigating)
+  if (nav.active && nav.route && !nav.arrived && pane !== "maps") {
+    const m = nav.route.mans[nav.next], rem = navRemaining();
+    const dist = m ? fmtDist(Math.max(0, m.at - nav.along)) : "";
+    const eta = rem ? fmtClock(Date.now() + Math.max(0, rem.secs + (nav.etaAdj || 0)) * 1000) : "";
+    sig.push("nav", dist, m && m.text, eta);
+    const c = btn("", "dk-card", () => setPane("maps"));
+    const r = el("div", "dk-row"); const tx = el("div");
+    tx.append(el("div", "dk-big", dist), el("div", "dk-t", m ? m.text.replace(/\.$/, "") : ""));
+    r.append(el("div", "dk-arrow", navArrow(m)), tx);
+    c.append(el("div", "dk-h", "Sat nav · arrive " + eta), r); cards.push(c);
+  }
+  // Now playing (radio or Spotify)
+  if (pane !== "spotify" && pane !== "radio" || (pane === "radio" && !radioSt && state?.item)) {
+    if (radioSt && pane !== "radio") {
+      sig.push("radio", radioSt.name, radioAudio && radioAudio.paused);
+      const c = btn("", "dk-card", () => setPane("radio"));
+      const r = el("div", "dk-row"); r.append(el("div", "dk-arrow", "📻"), el("div", "dk-t", radioSt.name));
+      const ctl = el("div", "dk-ctl"); const stop = el("button", "main", "⏹"); stop.setAttribute("aria-label", "Stop radio");
+      stop.onclick = e => { e.stopPropagation(); radioStop(); }; ctl.appendChild(stop);
+      c.append(el("div", "dk-h", "Radio · live"), r, ctl); cards.push(c);
+    } else if (state?.item) {
+      const it = state.item, art = bigImgOf(it);
+      sig.push("sp", it.id, state.is_playing, art);
+      const c = btn("", "dk-card", () => setPane("spotify"));
+      const im = art ? el("img", "dk-art") : el("div", "dk-art ph", "🎵"); if (art) { im.src = art; im.alt = ""; }
+      const bar = el("div", "dk-bar"); const fill = el("div"); fill.id = "dkProg"; bar.appendChild(fill);
+      const ctl = el("div", "dk-ctl");
+      [["⏮", "prev", "Previous"], [state.is_playing ? "⏸" : "▶", "play", "Play or pause"], ["⏭", "next", "Next"]].forEach(([g, id, lab]) => {
+        const b = el("button", id === "play" ? "main" : "", g); b.setAttribute("aria-label", lab);
+        b.onclick = e => { e.stopPropagation(); $(id).click(); setTimeout(() => { lastDockSig = ""; renderDock(); }, 900); }; ctl.appendChild(b);
+      });
+      c.append(el("div", "dk-h", "Now playing"), im, el("div", "dk-t", it.name), el("div", "dk-s", isEpisode() ? (it.show?.name || "") : artistsOf(it)), bar, ctl);
+      cards.push(c);
+    }
+  }
+  // Newest unread WhatsApp message
+  const unread = waLive() ? waChatsData.filter(c => c.unread > 0).sort((a, b) => (b.ts || 0) - (a.ts || 0)) : [];
+  if (unread.length && pane !== "wa") {
+    const ch = unread[0], txt = ch.last && !ch.last.fromMe ? (ch.last.text || "New message") : "New message";
+    sig.push("msg", ch.id, ch.unread, txt);
+    const c = btn("", "dk-card dk-msg", () => setPane("wa"));
+    const ls = el("button", "dk-listen", "🔊 Listen" + (unread.length > 1 ? " to " + unread.reduce((n, x) => n + x.unread, 0) : ""));
+    ls.onclick = e => { e.stopPropagation(); listenTo(unread); };
+    c.append(el("div", "dk-h", "New message" + (ch.ts ? " · " + waWhen(ch.ts) : "")), el("div", "dk-t", ch.name + ": " + txt), ls);
+    cards.push(c);
+  }
+  // Car: battery and range
+  if (carData && carData.battery != null && pane !== "car") {
+    sig.push("car", carData.battery, carData.range, carData.charging && carData.charging.state);
+    const c = btn("", "dk-card", () => setPane("car"));
+    const pct = Math.max(0, Math.min(100, carData.battery));
+    const svg = '<svg width="60" height="36" viewBox="0 0 60 36" aria-hidden="true"><path d="M6 32a24 24 0 0 1 48 0" fill="none" stroke="var(--panel2)" stroke-width="6" stroke-linecap="round"/><path d="M6 32a24 24 0 0 1 48 0" fill="none" stroke="var(--accent)" stroke-width="6" stroke-linecap="round" pathLength="100" stroke-dasharray="' + pct + ' 100"/></svg>';
+    const r = el("div", "dk-batt"); const g = el("div"); g.innerHTML = svg;
+    const tx = el("div"); tx.append(el("div", "dk-big", pct + "%"), el("div", "dk-s", (carData.range != null ? carData.range + " " + (carData.unit || "mi") : "") + (carData.charging && carData.charging.state === "Charging" ? " · charging" : "")));
+    r.append(g, tx); c.append(el("div", "dk-h", carData.name || "Car"), r); cards.push(c);
+  }
+  if (!cards.length) { sig.push("empty"); const c = el("div", "dk-card"); c.style.cursor = "default"; c.append(el("div", "dk-h", "Live"), el("div", "dk-s", "Music, directions, messages and the car show here.")); cards.push(c); }
+  const key = sig.join("|");
+  if (key !== lastDockSig) { lastDockSig = key; dock.replaceChildren(...cards); }
+  // Live bits that change every second
+  const pf = $("dkProg"); if (pf && state?.item) pf.style.width = (100 * state.progress_ms / state.item.duration_ms) + "%";
+  if ($("railTemp")) $("railTemp").textContent = carData && carData.climate && carData.climate.outside != null ? Math.round(carData.climate.outside) + "°C" : "";
+}
+setInterval(renderDock, 1000);
+window.addEventListener("resize", () => { lastDockSig = ""; renderDock(); });
+document.body.classList.toggle("layout-deck", layoutId === "deck");
 document.body.classList.toggle("fx-off", store.get("fx") === "0");
 setLook(lookId);
 setTimeout(checkForUpdate, 5000); setInterval(checkForUpdate, 30 * 60000);
