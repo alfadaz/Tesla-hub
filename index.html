@@ -115,6 +115,10 @@
   .chips { display: flex; gap: 8px; flex-wrap: wrap; }
   .chipb { background: var(--panel2); border: 1px solid var(--line); color: var(--muted); border-radius: 20px;
     padding: 10px 16px; font-size: 16px; cursor: pointer; }
+  .sp-types { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 12px 0 4px; }
+  .sp-types::-webkit-scrollbar { display: none; }
+  .sp-types .chipb { flex-shrink: 0; white-space: nowrap; }
+  .sp-more { cursor: pointer; }
   .chipb.active { color: var(--sel-text); background: var(--sel); border-color: var(--accent); font-weight: 700; }
 
   .row { display: flex; gap: 12px; flex-wrap: wrap; }
@@ -1485,9 +1489,15 @@ async function viewLiked() {
 }
 
 /* ---------- Search ---------- */
+// Search: "All" shows a few of everything; pick a type (Songs, Albums, Podcasts…) to see just that, with "Show more"
+const SEARCH_TYPES = [
+  ["all", "All"], ["track", "Songs"], ["artist", "Artists"], ["album", "Albums"], ["playlist", "Playlists"],
+  ["show", "Podcasts"], ["episode", "Episodes"], ["audiobook", "Audiobooks"],
+];
+let searchType = store.get("sp_search_type") || "all";
 function viewSearch() {
   const t = viewTok;
-  const box = el("input"); box.type = "search"; box.placeholder = "Songs, artists, albums, playlists, podcasts…"; box.value = lastQuery;
+  const box = el("input"); box.type = "search"; box.placeholder = "Search Spotify…"; box.value = lastQuery;
   const results = el("div");
   const row = el("div", "search-row"); row.appendChild(box);
   if (waBridge) {
@@ -1495,43 +1505,74 @@ function viewSearch() {
     mic.onclick = () => dictate(box, mic, true);
     row.appendChild(mic);
   }
-  put(t, row, results);
+  const chips = el("div", "chips sp-types");
+  const drawChips = () => chips.replaceChildren(...SEARCH_TYPES.map(([k, label]) => btn(label, "chipb" + (k === searchType ? " active" : ""), () => {
+    searchType = k; store.set("sp_search_type", k); drawChips(); runSearch(box.value, results); box.focus();
+  })));
+  drawChips();
+  box.placeholder = searchType === "all" ? "Songs, artists, albums, podcasts…" : "Search " + SEARCH_TYPES.find(x => x[0] === searchType)[1].toLowerCase() + "…";
+  put(t, row, chips, results);
   box.oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch(box.value, results), 450); };
   if (lastQuery) runSearch(lastQuery, results);
   box.focus();
 }
 
+function searchItem(type, x) {
+  if (type === "track") return trackRow(x, { onTap: () => act(() => playOn({ uris: [x.uri] }), "Playing " + x.name), extra: queueBtn(x.uri) });
+  if (type === "episode") return trackRow(x, { img: imgOf(x), sub: [x.release_date, x.duration_ms ? fmt(x.duration_ms) : ""].filter(Boolean).join(" · "),
+    onTap: () => act(() => playOn({ uris: [x.uri] }), "Playing " + x.name), extra: queueBtn(x.uri) });
+  if (type === "artist") return card(x.name, "Artist", imgOf(x), () => openArtist(x), "🎤", true);
+  if (type === "album") return card(x.name, artistsOf(x), imgOf(x), () => openAlbum(x), "💿");
+  if (type === "playlist") return card(x.name, x.owner?.display_name || "", imgOf(x), () => openPlaylist(x));
+  if (type === "show") return card(x.name, x.publisher || "", imgOf(x), () => openShow(x), "🎙");
+  if (type === "audiobook") return card(x.name, (x.authors || []).map(a => a.name).join(", "), imgOf(x), () => openBook(x), "📖");
+}
+const isRowType = type => type === "track" || type === "episode";
+const SEARCH_LABEL = { track: "Songs", artist: "Artists", album: "Albums", playlist: "Playlists", show: "Podcasts", episode: "Episodes", audiobook: "Audiobooks" };
+
 async function runSearch(q, results) {
   lastQuery = q.trim();
   if (!lastQuery) { results.replaceChildren(); return; }
   results.replaceChildren(el("div", "msg", "Searching…"));
+  const type = searchType, my = lastQuery + "|" + type;
+  const still = () => lastQuery + "|" + searchType === my;
   try {
-    const r = await api("/search?type=track,artist,album,playlist,show&limit=10&q=" + encodeURIComponent(lastQuery));
-    if (lastQuery !== q.trim()) return;
-    results.replaceChildren();
-    const tracks = (r.tracks?.items || []).filter(Boolean);
-    if (tracks.length) {
-      results.appendChild(el("div", "section-h", "Songs"));
-      const list = el("div", "list");
-      tracks.forEach(x => list.appendChild(trackRow(x, {
-        onTap: () => act(() => playOn({ uris: [x.uri] }), "Playing " + x.name), extra: queueBtn(x.uri),
-      })));
-      results.appendChild(list);
+    if (type === "all") {
+      const r = await api("/search?type=track,artist,album,playlist,show,episode&limit=10&market=from_token&q=" + encodeURIComponent(lastQuery));
+      if (!still()) return;
+      results.replaceChildren();
+      ["track", "artist", "album", "playlist", "show", "episode"].forEach(k => {
+        const items = (r[k + "s"]?.items || []).filter(Boolean).slice(0, isRowType(k) ? 5 : 10);
+        if (!items.length) return;
+        const h = el("div", "section-h sp-more", SEARCH_LABEL[k] + "  ›");
+        h.onclick = () => { searchType = k; store.set("sp_search_type", k); loadTab("search"); };
+        results.appendChild(h);
+        if (isRowType(k)) { const list = el("div", "list"); items.forEach(x => list.appendChild(searchItem(k, x))); results.appendChild(list); }
+        else results.appendChild(grid(items, x => searchItem(k, x)));
+      });
+      if (!results.children.length) results.appendChild(el("div", "msg", "No results."));
+      return;
     }
-    const groups = [
-      ["Artists", r.artists?.items, a => card(a.name, "Artist", imgOf(a), () => openArtist(a), "🎤", true)],
-      ["Albums", r.albums?.items, a => card(a.name, artistsOf(a), imgOf(a), () => openAlbum(a), "💿")],
-      ["Playlists", r.playlists?.items, p => card(p.name, p.owner?.display_name || "", imgOf(p), () => openPlaylist(p))],
-      ["Podcasts", r.shows?.items, s => card(s.name, s.publisher || "", imgOf(s), () => openShow(s), "🎙")],
-    ];
-    groups.forEach(([label, items, make]) => {
-      items = (items || []).filter(Boolean);
-      if (!items.length) return;
-      results.appendChild(el("div", "section-h", label));
-      results.appendChild(grid(items, make));
-    });
-    if (!results.children.length) results.appendChild(el("div", "msg", "No results."));
-  } catch (e) { results.replaceChildren(el("div", "msg", e.message)); }
+    // One type, 10 at a time
+    results.replaceChildren();
+    const holder = isRowType(type) ? el("div", "list") : el("div", "grid");
+    results.appendChild(holder);
+    let offset = 0;
+    const more = btn("Show more", "btn", () => load());
+    more.style.marginTop = "14px"; more.style.width = "100%";
+    const load = async () => {
+      more.textContent = "Loading…"; more.disabled = true;
+      const r = await api("/search?type=" + type + "&limit=10&offset=" + offset + "&market=from_token&q=" + encodeURIComponent(lastQuery));
+      if (!still()) return;
+      const page = r[type + "s"] || {}, items = (page.items || []).filter(Boolean);
+      items.forEach(x => holder.appendChild(searchItem(type, x)));
+      offset += 10;
+      if (!holder.children.length) results.replaceChildren(el("div", "msg", "No " + SEARCH_LABEL[type].toLowerCase() + " found."));
+      more.textContent = "Show more"; more.disabled = false;
+      if (page.next && offset < 200) { if (!more.isConnected) results.appendChild(more); } else more.remove();
+    };
+    await load();
+  } catch (e) { if (still()) results.replaceChildren(el("div", "msg", e.message)); }
 }
 
 /* ---------- Queue ---------- */
