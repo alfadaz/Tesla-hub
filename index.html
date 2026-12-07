@@ -1058,6 +1058,8 @@ $("repeat").onclick = () => {
   act(() => api("/me/player/repeat?state=" + nxt, "PUT"),
       { off: "Repeat off", context: "Repeat all", track: "Repeat this song" }[nxt]);
 };
+$("art").style.cursor = "pointer";
+$("art").onclick = () => { const al = state?.item?.album; if (al && al.id) openAlbum(al); };
 $("like").onclick = () => {
   const id = state?.item?.id; if (!id) return;
   const uri = encodeURIComponent("spotify:track:" + id);
@@ -1341,8 +1343,10 @@ async function viewPlaylist(p) {
 async function viewAlbums() {
   const t = viewTok;
   const items = (await fetchAll("/me/albums?limit=20", 300)).map(i => i.album).filter(Boolean);
-  if (!items.length) { put(t, el("div", "msg", "No saved albums yet. Save albums in Spotify and they'll appear here.")); return; }
-  put(t, grid(items, a => card(a.name, artistsOf(a), imgOf(a), () => openAlbum(a), "💿")));
+  const tip = el("div", "msg", "To add an album: tap the cover of what's playing, or find an album in Search or on an artist's page, then tap ♡ Save album.");
+  tip.style.marginBottom = "12px";
+  if (!items.length) { put(t, tip); return; }
+  put(t, tip, grid(items, a => card(a.name, artistsOf(a), imgOf(a), () => openAlbum(a), "💿")));
 }
 
 async function viewAlbum(a) {
@@ -1352,6 +1356,17 @@ async function viewAlbum(a) {
   if (full.tracks?.next) tracks = tracks.concat(await fetchAll(full.tracks.next.replace(API, ""), 200).catch(() => []));
   const year = (full.release_date || "").slice(0, 4);
   const buttons = playBtns(full.uri, full.name);
+  // Save / remove the album in your library (it then appears in the Albums tab)
+  const auri = encodeURIComponent("spotify:album:" + full.id);
+  let inLib = false;
+  const saveB = btn("♡ Save album", "btn", async () => {
+    const was = inLib;
+    try { await api("/me/library?uris=" + auri, was ? "DELETE" : "PUT"); inLib = !was; showSave(); toast(was ? "Removed from your albums" : "💿 Added to your albums"); }
+    catch (e) { toast(e.message); }
+  });
+  const showSave = () => { saveB.textContent = inLib ? "♥ In your albums" : "♡ Save album"; saveB.classList.toggle("on", inLib); };
+  api("/me/library/contains?uris=" + auri).then(r => { inLib = Array.isArray(r) && !!r[0]; showSave(); }).catch(() => {});
+  buttons.push(saveB);
   if (full.artists?.[0]) buttons.push(btn("🎤 " + full.artists[0].name, "btn", () => openArtist(full.artists[0])));
   const head = detailHead(imgOf(full), full.name, [artistsOf(full), year, tracks.length + " tracks"].filter(Boolean).join(" · "), buttons, { fallback: "💿" });
   const list = el("div", "list");
