@@ -289,6 +289,14 @@
   .nav-card { background: var(--panel2); border-radius: 14px; padding: 14px 16px; }
   .nav-card .s { font-size: 15px; color: var(--muted); margin-top: 3px; }
   .nav-dest { font-size: 20px; font-weight: 700; }
+  .nav-hw { display: flex; gap: 10px; }
+  .nav-hw-btn { flex: 1; display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-radius: 16px; border: 1px solid var(--line);
+    background: var(--panel2); color: var(--text); font: inherit; font-size: 20px; font-weight: 700; cursor: pointer; min-width: 0; }
+  .nav-hw-btn .ic { font-size: 26px; }
+  .nav-hw-btn .lb { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nav-hw-btn .d { font-size: 15px; color: var(--muted); font-weight: 400; }
+  .nav-hw-btn.unset { color: var(--muted); border-style: dashed; font-weight: 600; }
+  .nav-role { font-size: 22px; }
   .nav-sum { font-size: 20px; margin-top: 6px; color: #7fb2ff; font-weight: 700; }
   .map-actions .nav-go { flex: 2; font-size: 22px; }
   .map-actions .btn, .map-actions .nav-btn { white-space: nowrap; }
@@ -2736,6 +2744,7 @@ $("rnVol").oninput = e => { radioAudio.volume = e.target.value / 100; store.set(
    Position: the browser's GPS; if that isn't available, the car's location through the bridge. */
 let mapsPlaces = waLoad("maps_places", []);         // saved: { name, q, lat, lon }
 let mapsRecent = waLoad("maps_recent", []);         // recent destinations: { name, q, lat, lon }
+["home", "work"].forEach(r => { if (!mapsPlaces.some(p => p.role === r)) { const p = mapsPlaces.find(x => !x.role && x.name.trim().toLowerCase() === r); if (p) p.role = r; } });
 let mapsAvoid = store.get("maps_avoid") === "1";
 let navVoice = store.get("nav_voice") !== "0", navDuck = store.get("nav_duck") !== "0", navNight = store.get("nav_night") === "1";
 let navSat = store.get("nav_sat") === "1", navTraffic = store.get("nav_traffic") !== "0", ttKey = TOMTOM_KEY || store.get("tomtom_key") || "";
@@ -3115,7 +3124,10 @@ async function navPlan() {
   if (!nav.active) navFitAll();
   mapsRender();
 }
+const favRole = role => mapsPlaces.find(p => p.role === role);
+const favFrom = (d, name) => ({ name, q: d.q, lat: d.lat, lon: d.lon, sub: d.sub || "" });
 function navSetDest(d) {
+  nav.naming = false;
   nav.dest = { name: d.name, sub: d.sub || d.address || "", lat: +d.lat, lon: +d.lon, q: d.q || (d.lat + "," + d.lon) };
   nav.results = null; nav.route = null; nav.arrived = false;
   mapsRecent = [{ name: nav.dest.name, q: nav.dest.q, lat: nav.dest.lat, lon: nav.dest.lon, sub: nav.dest.sub },
@@ -3351,9 +3363,24 @@ function mapsRender() {
   if (waBridge) { const mic = el("button", "btn mic", "🎤"); mic.onclick = () => { viaMic = true; dictate(inp, mic, true); }; row.appendChild(mic); }
   row.appendChild(btn("Go", "btn primary", go));
   n.push(row);
-  if (!nav.results && !nav.dest && (mapsPlaces.length || mapsRecent.length)) {
+  if (!nav.results && !nav.dest) {
+    // Home and Work: one tap starts the sat nav
+    const hw = el("div", "nav-hw");
+    [["home", "🏠", "Home"], ["work", "💼", "Work"]].forEach(([role, ic, label]) => {
+      const pl = favRole(role);
+      const b = btn("", "nav-hw-btn" + (pl ? "" : " unset"), () => {
+        if (pl) mapsShow(pl, true);
+        else { nav.setRole = role; toast("Search for your " + label.toLowerCase() + " address, then tap \"" + ic + " Set as " + label + "\""); mapsRender(); const si = document.querySelector(".maps-search input"); if (si) si.focus(); }
+      });
+      b.append(el("span", "ic", ic), el("span", "lb", pl ? label : "Set " + label.toLowerCase()));
+      if (pl && pl.lat != null && navHere()) b.appendChild(el("span", "d", fmtDist(geoDist(navHere(), pl))));
+      hw.appendChild(b);
+    });
+    n.push(hw);
+  }
+  if (!nav.results && !nav.dest && (mapsPlaces.some(p => !p.role) || mapsRecent.length)) {
     const chips = el("div", "map-chips");
-    mapsPlaces.forEach(p => chips.appendChild(btn("★ " + p.name, "chipb", () => mapsShow(p))));
+    mapsPlaces.filter(p => !p.role).forEach(p => chips.appendChild(btn("★ " + p.name, "chipb", () => mapsShow(p))));
     mapsRecent.filter(r => !mapsPlaces.some(p => p.q === r.q)).slice(0, 6).forEach(r => chips.appendChild(btn("🕘 " + r.name, "chipb", () => mapsShow(r))));
     n.push(chips);
   }
@@ -3389,15 +3416,33 @@ function mapsRender() {
     if (nav.route) acts.appendChild(btn("▶ Start", "btn primary nav-go", navStart));
     acts.appendChild(btn(mapsAvoid ? "✓ Avoiding motorways" : "Avoid motorways", "btn" + (mapsAvoid ? " on" : ""), () => { mapsAvoid = !mapsAvoid; store.set("maps_avoid", mapsAvoid ? "1" : "0"); nav.route = null; navUpdateLayers(); navPlan(); }));
     if (carCanNavigate()) { const nb = el("button", "nav-btn", "🧭 Send to car"); nb.onclick = () => carNavigate({ lat: nav.dest.lat, lon: nav.dest.lon, name: [nav.dest.name, nav.dest.sub].filter(Boolean).join(", ") }); acts.appendChild(nb); }
-    const saved = mapsPlaces.some(p => p.q === nav.dest.q);
+    const saved = mapsPlaces.find(p => p.q === nav.dest.q && !p.role);
     acts.appendChild(btn(saved ? "★ Saved" : "☆ Save", "btn" + (saved ? " on" : ""), () => {
-      if (saved) mapsPlaces = mapsPlaces.filter(p => p.q !== nav.dest.q);
-      else { mapsPlaces.push({ name: nav.dest.name, q: nav.dest.q, lat: nav.dest.lat, lon: nav.dest.lon, sub: nav.dest.sub }); toast("★ Saved " + nav.dest.name); }
-      mapsSave(); mapsRender();
+      if (saved) { mapsPlaces = mapsPlaces.filter(p => p !== saved); mapsSave(); mapsRender(); }
+      else { nav.naming = !nav.naming; mapsRender(); }
     }));
     acts.appendChild(btn("↗ Google Maps", "btn", () => window.open("https://www.google.com/maps/dir/?api=1&destination=" + nav.dest.lat + "," + nav.dest.lon + "&travelmode=driving", "_blank")));
     acts.appendChild(btn("✕ Clear", "btn", () => { nav.dest = null; nav.route = null; nav.err = ""; nav.query = ""; navUpdateLayers(); mapsRender(); }));
     n.push(acts);
+    // Save as a favourite with your own name, or set as Home / Work
+    if (nav.naming && !saved) {
+      const nr = el("div", "search-row"), ni = el("input"); ni.type = "text"; ni.value = nav.dest.name; ni.placeholder = "Name, e.g. Mum's, Gym";
+      const doSave = () => { const nm = ni.value.trim() || nav.dest.name; mapsPlaces.push(favFrom(nav.dest, nm)); nav.naming = false; mapsSave(); toast("★ Saved " + nm); mapsRender(); };
+      ni.onkeydown = e => { if (e.key === "Enter") doSave(); };
+      nr.append(ni, btn("★ Save", "btn primary", doSave));
+      n.push(nr); setTimeout(() => { ni.focus(); ni.select(); }, 0);
+    }
+    const rr = el("div", "map-actions");
+    [["home", "🏠", "Home"], ["work", "💼", "Work"]].forEach(([role, ic, label]) => {
+      const cur = favRole(role), isIt = cur && cur.q === nav.dest.q;
+      rr.appendChild(btn(isIt ? "✓ This is " + label : ic + " Set as " + label, "btn" + (isIt ? " on" : nav.setRole === role ? " primary" : ""), () => {
+        if (isIt) return;
+        mapsPlaces = mapsPlaces.filter(p => p.role !== role);
+        mapsPlaces.unshift({ ...favFrom(nav.dest, label), role });
+        nav.setRole = null; mapsSave(); toast(ic + " " + label + " set to " + nav.dest.name); mapsRender();
+      }));
+    });
+    n.push(rr);
   }
   // Settings + saved places
   if (!nav.dest && !nav.results) {
@@ -3421,12 +3466,13 @@ function mapsRender() {
       const sp = el("div", "car-card"); sp.appendChild(el("h4", null, "Saved places"));
       mapsPlaces.forEach((p, i) => {
         const r2 = el("div", "edit-row");
+        if (p.role) r2.appendChild(el("span", "nav-role", p.role === "home" ? "🏠" : "💼"));
         const nm = el("input"); nm.type = "text"; nm.value = p.name; nm.style.flex = "1";
         nm.onchange = () => { mapsPlaces[i].name = nm.value.trim() || p.name; mapsSave(); mapsRender(); };
         const d = el("button", "del", "✕"); d.onclick = () => { mapsPlaces.splice(i, 1); mapsSave(); mapsRender(); };
         r2.append(nm, d); sp.appendChild(r2);
       });
-      sp.appendChild(el("div", "msg", "Tip: rename a saved place to Home or Work."));
+      sp.appendChild(el("div", "msg", "Tap a name to rename it. To change Home or Work, go to the new place and tap Set as Home / Work."));
       n.push(sp);
     }
   }
