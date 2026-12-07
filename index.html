@@ -670,7 +670,7 @@
     <div class="tools">
       <button class="btn hidden" id="sleepBtn">⏲ Sleep</button>
       <button class="btn hidden" id="addPlBtn">＋ Playlist</button>
-      <button class="btn hidden" id="fsBtn" aria-label="Full screen">⛶</button>
+      <button class="btn hidden" id="fsBtn" aria-label="Full screen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       <button class="btn hidden" id="setBtn">⚙</button>
     </div>
   </div>
@@ -805,7 +805,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.07-13";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.07-14";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -848,7 +848,10 @@ const store = {
 
 /* ---------- On-screen keyboard for the search boxes (instead of the car's keyboard, which covers the results) ----------
    Used on touch screens (the car, phones). The box is made read-only so the car's own keyboard never opens. */
-const useOwnKb = () => store.get("own_kb") !== "0" && window.matchMedia && matchMedia("(pointer: coarse)").matches;
+// "1" = always, "0" = never, otherwise automatic: on in the Tesla browser and on touch screens
+const isTesla = /\bTesla\b/i.test(navigator.userAgent);
+const isTouch = () => isTesla || navigator.maxTouchPoints > 0 || (window.matchMedia && (matchMedia("(pointer: coarse)").matches || matchMedia("(any-pointer: coarse)").matches));
+const useOwnKb = () => store.get("own_kb") === "1" || (store.get("own_kb") !== "0" && isTouch());
 const KB_ROWS = {
   abc: ["1234567890", "qwertyuiop", "asdfghjkl'", "⇧zxcvbnm⌫"],
   sym: ["1234567890", "-/:;()£&@\"", "#%*+=_?!,.", "⇧<>[]{}~$⌫"],
@@ -857,7 +860,8 @@ const kb = { el: null, input: null, onEnter: null, shift: false, mode: "abc" };
 function attachKeyboard(input, onEnter) {
   if (!useOwnKb()) return;
   input.readOnly = true; input.setAttribute("inputmode", "none"); input.classList.add("kb-input");
-  input.addEventListener("click", e => { e.preventDefault(); kbOpen(input, onEnter); });
+  input.addEventListener("focus", () => setTimeout(() => input.blur(), 0));   // never keep focus, so the car's keyboard has no reason to open
+  input.addEventListener("pointerdown", e => { e.preventDefault(); kbOpen(input, onEnter); });
 }
 function kbType(ch) {
   const i = kb.input; if (!i) return;
@@ -3845,11 +3849,11 @@ function openSettings() {
     n.push(ap);
     // Keyboard
     const kc = el("div", "nav-card"); kc.appendChild(el("div", "nav-dest", "Search keyboard"));
-    const kseg = el("div", "set-seg"), own = store.get("own_kb") !== "0";
+    const kseg = el("div", "set-seg"), own = useOwnKb();
     [["1", "Hub keyboard"], ["0", "Car's keyboard"]].forEach(([k, label]) =>
       kseg.appendChild(btn(label, "set-opt" + ((own ? "1" : "0") === k ? " active" : ""), () => { store.set("own_kb", k); toast("Keyboard changed — reloading"); setTimeout(() => location.reload(), 600); })));
     kc.appendChild(kseg);
-    kc.appendChild(el("div", "s", "The hub keyboard appears above the search box so the results stay visible (touch screens only)."));
+    kc.appendChild(el("div", "s", "The hub keyboard appears above the search box so the results stay visible."));
     n.push(kc);
     // Version + updates
     const vc = el("div", "nav-card"); vc.appendChild(el("div", "nav-dest", "Version " + APP_VERSION));
