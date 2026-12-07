@@ -226,18 +226,17 @@ Status, Superchargers and Navigate work as soon as you've connected; climate, ch
 - Unlock needs a second tap to confirm.
 - To disconnect, remove the key from the car's Locks screen and revoke the app in your Tesla account's third-party apps.
 
-## Google Maps (Maps panel)
+## Sat nav (Maps panel)
 
-The Maps panel uses Google's **Maps Embed API**, which is free with unlimited use but needs a key.
+The **🗺 Maps** panel is a turn-by-turn sat nav. It uses free OpenStreetMap services, so there's no key or account to set up:
 
-1. Go to **console.cloud.google.com** and sign in with your personal Google account.
-2. Create a project (top bar → project picker → **New project**, name it `Car Hub`).
-3. Open **APIs & Services → Library**, search for **Maps Embed API** and press **Enable**. If Google asks you to set up billing, do so — the Embed API itself doesn't charge.
-4. Open **APIs & Services → Credentials → Create credentials → API key**. Then **Edit** the key:
-   - **Application restrictions:** *Websites*, and add `https://alfadaz.github.io/*`
-   - **API restrictions:** *Restrict key*, tick only **Maps Embed API**.
-   Save. With these restrictions the key only works on your hub, so it's safe to keep in the hub's code.
-5. Copy the key and paste it into the hub's **🗺 Maps** panel (or ask Claude to build it in, so every browser has it).
+- **Map:** OpenStreetMap data with CARTO map tiles (☀️ Day / 🌙 Night map).
+- **Search:** UK postcodes through postcodes.io; places and addresses through Photon and Nominatim.
+- **Routes and spoken directions:** Valhalla (OpenStreetMap Germany's public server), with OSRM as a backup.
+- **Your position:** the browser's GPS. If the browser doesn't share its location, the hub uses the car's location through the bridge instead, every 15 seconds while you're navigating. Each of those uses a little of your Tesla API allowance (about 240 updates an hour).
+- **Voice:** directions are read by the same voice as WhatsApp (Sonia). Music is lowered or paused while it speaks; turn that off under **Lower music for directions**.
+
+The first time you open it, the car's browser may ask to use your location — allow it.
 
 ## Looking after it
 

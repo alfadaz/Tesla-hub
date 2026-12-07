@@ -210,6 +210,7 @@ module.exports = function createTesla({ DIR, config, log, httpError, readBody, s
       locked: vs.locked, sentry: !!vs.sentry_mode, odometer: dist(vs.odometer), software: vs.car_version || null,
       location: ds.latitude != null ? { lat: ds.latitude, lon: ds.longitude } : null,
       driving: !!(ds.shift_state && ds.shift_state !== 'P'),
+      heading: ds.heading != null ? ds.heading : null, speed: ds.speed != null ? ds.speed : null,
     };
   }
   async function vehicleData(force) {

@@ -265,7 +265,50 @@
   body.show-maps #wa { display: none; }
   body:not(.show-maps) #maps { display: none; }
   .maps { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
-  .map-frame { width: 100%; height: 46vh; min-height: 260px; border: 0; border-radius: 16px; background: #2a2f38; }
+  .nav-map-wrap { position: relative; }
+  .nav-map { width: 100%; height: 52vh; min-height: 260px; border-radius: 16px; background: #2a2f38; overflow: hidden; }
+  .nav-map.night { background: #111; }
+  .nav-fabs { position: absolute; right: 12px; top: 12px; z-index: 500; display: flex; flex-direction: column; gap: 10px; }
+  .nav-fab { width: 60px; height: 60px; border-radius: 50%; border: none; background: rgba(20,23,28,.88); color: #fff; font-size: 28px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
+  .nav-fab.on { color: #3e8bff; }
+  .nav-car { background: none; border: none; }
+  .nav-arrow { width: 0; height: 0; margin: 4px auto 0; border-left: 15px solid transparent; border-right: 15px solid transparent;
+    border-bottom: 36px solid #3e8bff; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 2px 4px rgba(0,0,0,.6)); transform-origin: 50% 50%; }
+  .nav-dot { width: 24px; height: 24px; margin: 10px; border-radius: 50%; background: #3e8bff; border: 4px solid #fff; box-shadow: 0 0 0 8px rgba(62,139,255,.25); }
+  .nav-pin { background: none; border: none; font-size: 36px; line-height: 40px; text-align: center; }
+  .maps-search input { flex: 1; min-width: 0; }
+  .nav-results { display: flex; flex-direction: column; gap: 8px; }
+  .nav-res { display: flex; align-items: center; gap: 12px; text-align: left; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line);
+    background: var(--panel2); color: var(--text); cursor: pointer; font: inherit; }
+  .nav-res .txt { flex: 1; min-width: 0; }
+  .nav-res .t { font-size: 19px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nav-res .s { font-size: 15px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .nav-res .d { font-size: 16px; color: var(--muted); flex-shrink: 0; }
+  .nav-card { background: var(--panel2); border-radius: 14px; padding: 14px 16px; }
+  .nav-card .s { font-size: 15px; color: var(--muted); margin-top: 3px; }
+  .nav-dest { font-size: 20px; font-weight: 700; }
+  .nav-sum { font-size: 20px; margin-top: 6px; color: #7fb2ff; font-weight: 700; }
+  .map-actions .nav-go { flex: 2; font-size: 22px; }
+  .map-actions .btn, .map-actions .nav-btn { white-space: nowrap; }
+  .nav-top { background: #1d5a3a; border-radius: 16px; padding: 14px 18px; display: flex; flex-direction: column; gap: 6px; }
+  .nav-row { display: flex; align-items: center; gap: 18px; }
+  .nav-arrow-big { position: relative; font-size: 64px; line-height: 1; min-width: 74px; text-align: center; }
+  .nav-exit { position: absolute; right: -4px; bottom: -4px; font-size: 20px; font-weight: 800; background: #fff; color: #1d5a3a; border-radius: 50%; width: 30px; height: 30px; line-height: 30px; }
+  .nav-txt { flex: 1; min-width: 0; }
+  .nav-dist { font-size: 40px; font-weight: 800; line-height: 1.05; }
+  .nav-ins { font-size: 22px; font-weight: 600; }
+  .nav-sign { font-size: 17px; opacity: .85; }
+  .nav-then { font-size: 17px; background: rgba(0,0,0,.25); border-radius: 10px; padding: 6px 12px; align-self: flex-start; }
+  .nav-src { font-size: 14px; opacity: .8; }
+  .nav-bottom { display: flex; align-items: center; gap: 10px; }
+  .nav-eta { flex: 1; display: flex; flex-direction: column; }
+  .nav-eta b { font-size: 30px; line-height: 1.1; }
+  .nav-eta span { font-size: 17px; color: var(--muted); }
+  .nav-bottom .btn { padding: 16px 18px; font-size: 18px; }
+  body.nav-on .maps .wa-head { display: none; }
+  body.nav-on .nav-map { height: 56vh; }
+  .leaflet-container { font: inherit; }
+  .leaflet-control-attribution { font-size: 10px !important; }
   .map-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
   .map-chips::-webkit-scrollbar { display: none; }
   .map-chips .chipb { white-space: nowrap; flex-shrink: 0; }
@@ -325,7 +368,9 @@
     body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; height: 100vh; overflow: hidden; padding: 14px; gap: 12px; }
     body.show-wa .spotify, body.show-car .spotify, body.show-radio .spotify, body.show-maps .spotify, body:not(.show-wa):not(.show-car):not(.show-radio):not(.show-maps) .left { display: none; }
     .maps { flex: 1; min-height: 0; overflow-y: auto; }
-    .map-frame { height: max(220px, calc(100vh - 470px)); }
+    body.nav-on .nav-map { height: max(200px, calc(100vh - 340px)); }
+    .nav-map { height: max(200px, calc(100vh - 520px)); }
+    body.nav-on .maps { padding: 12px; gap: 10px; }
     .radio { flex: 1; min-height: 0; overflow-y: auto; }
     .seg { display: none !important; }
     .car { flex: 1; min-height: 0; overflow-y: auto; }
@@ -461,7 +506,7 @@
 
   <div class="maps" id="maps">
     <div class="wa-head">
-      <h2><span class="dot" id="mapsDot"></span> Maps</h2>
+      <h2><span class="dot" id="mapsDot"></span> Sat nav</h2>
     </div>
     <div id="mapsBody" style="display:flex;flex-direction:column;gap:12px"></div>
   </div>
@@ -607,7 +652,6 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const MAPS_API_KEY = "";   // Google Maps Embed API key (restricted to this site); can also be entered in the Maps panel
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
 
@@ -2654,122 +2698,608 @@ $("rnStop").onclick = () => radioStop();
 $("rnFav").onclick = () => { if (radioSt) toggleFav(radioSt); };
 $("rnVol").oninput = e => { radioAudio.volume = e.target.value / 100; store.set("radio_vol", e.target.value); };
 
-/* ---------- Maps (Google Maps Embed API: free, needs a key restricted to this site) ---------- */
-let mapsKey = MAPS_API_KEY || store.get("maps_key") || "";
-let mapsPlaces = waLoad("maps_places", []);         // saved: { name, q }
-let mapsRecent = waLoad("maps_recent", []);         // recent destinations: { name, q }
-let mapsDest = null, mapsFrom = "", mapsDirections = false, mapsAvoid = store.get("maps_avoid") === "1", mapsHere = null;
+/* ---------- Sat nav (OpenStreetMap: free, no key needed) ----------
+   Map: Leaflet + CARTO map tiles.  Search: postcodes.io (UK postcodes), Photon, then Nominatim.
+   Routes and spoken turn instructions: Valhalla (FOSSGIS server), with OSRM as a fallback.
+   Position: the browser's GPS; if that isn't available, the car's location through the bridge. */
+let mapsPlaces = waLoad("maps_places", []);         // saved: { name, q, lat, lon }
+let mapsRecent = waLoad("maps_recent", []);         // recent destinations: { name, q, lat, lon }
+let mapsAvoid = store.get("maps_avoid") === "1";
+let navVoice = store.get("nav_voice") !== "0", navDuck = store.get("nav_duck") !== "0", navNight = store.get("nav_night") === "1";
 const mapsSave = () => { store.set("maps_places", JSON.stringify(mapsPlaces)); store.set("maps_recent", JSON.stringify(mapsRecent)); };
-const EMBED = "https://www.google.com/maps/embed/v1/";
-function mapsOrigin() {
-  if (mapsFrom) return { q: mapsFrom, label: mapsFrom };
-  if (carData && carData.location) return { q: carData.location.lat + "," + carData.location.lon, label: "the car" };
-  if (mapsHere) return { q: mapsHere.lat + "," + mapsHere.lon, label: "your location" };
+const nav = {
+  dest: null, route: null, active: false, follow: true, results: null, query: "", busy: "", err: "",
+  pos: null, gpsAt: 0, carAt: 0, along: 0, seg: 0, next: 1, offCount: 0, rerouteAt: 0, rerouting: false, arrived: false,
+};
+const LEAFLET = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/";
+const VALHALLA = "https://valhalla1.openstreetmap.de/route";
+const OSRM = "https://router.project-osrm.org/route/v1/driving/";
+const TILES_DAY = "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+const TILES_NIGHT = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+const MI = 1609.344, YD = 0.9144;
+
+/* --- small geometry helpers (metres) --- */
+const rad = d => d * Math.PI / 180;
+function geoDist(a, b) {
+  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+}
+function geoBearing(a, b) {
+  const y = Math.sin(rad(b.lon - a.lon)) * Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lon - a.lon));
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+function decodePolyline6(s) {
+  const out = []; let i = 0, lat = 0, lon = 0;
+  while (i < s.length) {
+    for (const k of [0, 1]) {
+      let shift = 0, res = 0, b;
+      do { b = s.charCodeAt(i++) - 63; res |= (b & 31) << shift; shift += 5; } while (b >= 32);
+      const d = res & 1 ? ~(res >> 1) : res >> 1;
+      if (k === 0) lat += d; else lon += d;
+    }
+    out.push({ lat: lat / 1e6, lon: lon / 1e6 });
+  }
+  return out;
+}
+// Where is p along segment a→b?  Returns { d: distance from the line, t: 0..1 }
+function projectOnSeg(p, a, b) {
+  const k = Math.cos(rad(p.lat)) * 111320, m = 110540;
+  const ax = (a.lon - p.lon) * k, ay = (a.lat - p.lat) * m, bx = (b.lon - p.lon) * k, by = (b.lat - p.lat) * m;
+  const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+  let t = L2 ? -(ax * dx + ay * dy) / L2 : 0; t = Math.max(0, Math.min(1, t));
+  const x = ax + t * dx, y = ay + t * dy;
+  return { d: Math.sqrt(x * x + y * y), t };
+}
+
+/* --- distances for the screen and for speech (UK style: yards, then miles) --- */
+function fmtDist(m) {
+  if (m < 0.1 * MI) return Math.max(10, Math.round(m / YD / 10) * 10) + " yd";
+  if (m < 10 * MI) return (m / MI).toFixed(1).replace(/\.0$/, "") + " mi";
+  return Math.round(m / MI) + " mi";
+}
+function sayDist(m) {
+  if (m < 0.2 * MI) return "In " + Math.max(50, Math.round(m / YD / 50) * 50) + " yards";
+  if (m < 0.37 * MI) return "In a quarter of a mile";
+  if (m < 0.62 * MI) return "In half a mile";
+  if (m < 0.87 * MI) return "In three quarters of a mile";
+  const n = Math.round(m / MI); return n === 1 ? "In 1 mile" : "In " + n + " miles";
+}
+const fmtMins = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min"; };
+const fmtClock = t => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const lc = t => t ? t.charAt(0).toLowerCase() + t.slice(1) : "";
+
+/* --- map (Leaflet, loaded only when the Maps panel is first opened) --- */
+let leafletP = null, navMap = null, navTiles = null, navLine = null, navDone = null, navCarMk = null, navDestMk = null;
+const navMapEl = el("div", "nav-map");
+function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  if (leafletP) return leafletP;
+  leafletP = new Promise((res, rej) => {
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = LEAFLET + "leaflet.css"; document.head.appendChild(css);
+    const s = document.createElement("script"); s.src = LEAFLET + "leaflet.js";
+    s.onload = async () => { for (let i = 0; i < 60 && !window.L; i++) await sleepMs(50); window.L ? res() : rej(new Error("no map")); };
+    s.onerror = () => rej(new Error("no map"));
+    document.head.appendChild(s);
+  }).catch(e => { leafletP = null; throw new Error("Couldn't load the map — check the car's internet connection"); });
+  return leafletP;
+}
+async function navEnsureMap() {
+  await loadLeaflet();
+  if (navMap) { navMap.invalidateSize(); return; }
+  navMap = L.map(navMapEl, { zoomControl: false, attributionControl: true, zoomSnap: 0.5 });
+  navMap.attributionControl.setPrefix(false);
+  navSetTiles();
+  const c = navHere() || { lat: 51.48, lon: -3.18 };           // Cardiff until we know where you are
+  navMap.setView([c.lat, c.lon], navHere() ? 15 : 9);
+  navMap.on("dragstart", () => { if (nav.follow) { nav.follow = false; navRenderFollow(); } });
+  navUpdateLayers();
+}
+function navSetTiles() {
+  if (!navMap) return;
+  if (navTiles) navMap.removeLayer(navTiles);
+  navTiles = L.tileLayer(navNight ? TILES_NIGHT : TILES_DAY, { maxZoom: 19, subdomains: "abcd",
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>' }).addTo(navMap);
+  navMapEl.classList.toggle("night", navNight);
+}
+function navCarIcon() {
+  const h = nav.pos && nav.pos.heading != null ? nav.pos.heading : null;
+  return L.divIcon({ className: "nav-car", iconSize: [44, 44], iconAnchor: [22, 22],
+    html: h == null ? '<div class="nav-dot"></div>' : '<div class="nav-arrow" style="transform:rotate(' + Math.round(h) + 'deg)"></div>' });
+}
+function navUpdateLayers() {
+  if (!navMap) return;
+  const r = nav.route;
+  if (navLine) { navMap.removeLayer(navLine); navLine = null; }
+  if (navDone) { navMap.removeLayer(navDone); navDone = null; }
+  if (navDestMk) { navMap.removeLayer(navDestMk); navDestMk = null; }
+  if (r) {
+    navLine = L.polyline(r.coords.map(c => [c.lat, c.lon]), { color: "#3e8bff", weight: 9, opacity: 0.9, lineJoin: "round" }).addTo(navMap);
+  }
+  if (nav.dest) navDestMk = L.marker([nav.dest.lat, nav.dest.lon], { icon: L.divIcon({ className: "nav-pin", html: "📍", iconSize: [40, 40], iconAnchor: [20, 38] }) }).addTo(navMap);
+  navUpdateCar();
+}
+function navUpdateCar() {
+  if (!navMap) return;
+  const p = navHere();
+  if (!p) return;
+  if (!navCarMk) navCarMk = L.marker([p.lat, p.lon], { icon: navCarIcon(), zIndexOffset: 1000, interactive: false }).addTo(navMap);
+  else { navCarMk.setLatLng([p.lat, p.lon]); navCarMk.setIcon(navCarIcon()); }
+  if (nav.active && nav.follow) {
+    const spd = nav.pos && nav.pos.speed || 0;
+    navMap.setView([p.lat, p.lon], spd > 25 ? 14.5 : spd > 13 ? 15.5 : 16.5, { animate: true });
+  }
+}
+function navFitAll() {
+  if (!navMap) return;
+  const pts = [];
+  if (nav.route) nav.route.coords.forEach(c => pts.push([c.lat, c.lon]));
+  else if (nav.dest) pts.push([nav.dest.lat, nav.dest.lon]);
+  const h = navHere(); if (h) pts.push([h.lat, h.lon]);
+  if (pts.length > 1) navMap.fitBounds(pts, { padding: [40, 40], maxZoom: 16 });
+  else if (pts.length) navMap.setView(pts[0], 15);
+}
+
+/* --- where are we? GPS first, the car's location (through the bridge) as a fallback --- */
+let geoWatch = null, carPoll = null;
+function navHere() {
+  if (nav.pos) return nav.pos;
+  if (carData && carData.location) return { lat: carData.location.lat, lon: carData.location.lon, src: "car" };
   return null;
 }
-function mapsUrl() {
-  const k = "key=" + encodeURIComponent(mapsKey) + "&region=GB&language=en-GB";
-  const o = mapsOrigin();
-  if (mapsDest && mapsDirections && o) {
-    return EMBED + "directions?" + k + "&origin=" + encodeURIComponent(o.q) + "&destination=" + encodeURIComponent(mapsDest.q) +
-      "&mode=driving&units=imperial" + (mapsAvoid ? "&avoid=highways" : "");
+function navStartPosition() {
+  if (geoWatch == null && navigator.geolocation) {
+    geoWatch = navigator.geolocation.watchPosition(p => {
+      const c = p.coords;
+      navFix({ lat: c.latitude, lon: c.longitude, acc: c.accuracy || 50, heading: Number.isFinite(c.heading) ? c.heading : null,
+        speed: Number.isFinite(c.speed) ? c.speed : null, src: "gps" });
+    }, () => {}, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
   }
-  if (mapsDest) return EMBED + "place?" + k + "&q=" + encodeURIComponent(mapsDest.q);
-  if (o && !mapsFrom) return EMBED + "view?" + k + "&center=" + encodeURIComponent(o.q) + "&zoom=13";
-  return EMBED + "view?" + k + "&center=51.4816,-3.1791&zoom=11";        // Cardiff until we know where you are
+  if (!carPoll) carPoll = setInterval(navCarFallback, 5000);
+  navCarFallback();
 }
-function mapsShow(dest, directions) {
-  mapsDest = dest; mapsDirections = !!directions;
-  if (dest) {
-    mapsRecent = [dest, ...mapsRecent.filter(x => x.q !== dest.q)].slice(0, 8); mapsSave();
+let carPollBusy = false;
+async function navCarFallback() {
+  // Only ask the car while navigating and GPS has gone quiet (each car request uses a little of your Tesla API allowance)
+  const gpsQuiet = Date.now() - nav.gpsAt > 12000;
+  const wanted = gpsQuiet && carCanNavigate() && (nav.active ? Date.now() - nav.carAt > 15000 : !navHere() && !nav.carAt);
+  if (!wanted || carPollBusy) return;
+  carPollBusy = true; nav.carAt = Date.now();
+  try {
+    const d = await bridge("/api/tesla/vehicle" + (nav.active ? "?refresh=1" : ""), "GET", null, waBridge, 30000);
+    carData = d;
+    if (d && d.location && Date.now() - nav.gpsAt > 12000)
+      navFix({ lat: d.location.lat, lon: d.location.lon, acc: 30, heading: d.heading != null ? d.heading : null, speed: d.speed != null ? d.speed / 2.237 : null, src: "car" });
+  } catch {}
+  carPollBusy = false;
+}
+function navFix(f) {
+  const prev = nav.pos;
+  f.t = Date.now();
+  if (f.src === "gps") nav.gpsAt = f.t;
+  if (f.heading == null && prev && geoDist(prev, f) > 8) f.heading = geoBearing(prev, f);
+  else if (f.heading == null && prev) f.heading = prev.heading;
+  if (f.speed == null && prev && f.t > prev.t) f.speed = geoDist(prev, f) / ((f.t - prev.t) / 1000);
+  const first = !prev;
+  nav.pos = f;
+  navUpdateCar();
+  if (nav.active) navProgress();
+  else if (first && nav.dest && !nav.route && !nav.busy) navPlan();
+  else if (first && navMap && !nav.dest) navMap.setView([f.lat, f.lon], 15);
+  if (first) navRenderStatus();
+}
+
+/* --- search --- */
+async function navGeocode(q) {
+  q = q.trim();
+  let m = q.match(/^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/) || q.match(/[@=\/](-?\d{1,2}\.\d{3,}),\s*(-?\d{1,3}\.\d{3,})/);
+  if (m) return [{ name: "Pinned location", sub: (+m[1]).toFixed(5) + ", " + (+m[2]).toFixed(5), lat: +m[1], lon: +m[2] }];
+  const near = navHere(), out = [];
+  const pc = q.match(/^([A-Z]{1,2}\d[A-Z\d]?)\s*(\d[A-Z]{2})$/i);
+  if (pc) {
+    try {
+      const r = await fetch("https://api.postcodes.io/postcodes/" + encodeURIComponent(pc[1] + pc[2]));
+      const j = await r.json();
+      if (j && j.result) return [{ name: j.result.postcode, sub: [j.result.admin_ward, j.result.admin_district].filter(Boolean).join(", "), lat: j.result.latitude, lon: j.result.longitude }];
+    } catch {}
   }
+  try {
+    const r = await fetch("https://photon.komoot.io/api/?limit=8&lang=en&q=" + encodeURIComponent(q) + (near ? "&lat=" + near.lat.toFixed(4) + "&lon=" + near.lon.toFixed(4) : ""));
+    const j = await r.json();
+    (j.features || []).forEach(f => {
+      const p = f.properties || {}, c = f.geometry && f.geometry.coordinates;
+      if (!c) return;
+      const street = [p.housenumber, p.street].filter(Boolean).join(" ");
+      const name = p.name || street || p.city || q;
+      const sub = [p.name && street, p.city || p.county, p.postcode, p.countrycode && p.countrycode !== "GB" ? p.country : ""].filter(Boolean).join(", ");
+      out.push({ name, sub, lat: c[1], lon: c[0] });
+    });
+  } catch {}
+  if (!out.length) {
+    try {
+      const r = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=gb&q=" + encodeURIComponent(q));
+      (await r.json()).forEach(x => out.push({ name: x.name || x.display_name.split(",")[0], sub: x.display_name.split(",").slice(1, 4).join(",").trim(), lat: +x.lat, lon: +x.lon }));
+    } catch {}
+  }
+  const seen = new Set();
+  return out.filter(x => { const k = x.lat.toFixed(4) + "," + x.lon.toFixed(4); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+async function navSearch(q) {
+  q = (q || "").trim();
+  if (!q) return;
+  nav.query = q; nav.busy = "Searching…"; nav.err = ""; nav.results = null; mapsRender();
+  try {
+    const res = await navGeocode(q);
+    nav.results = res;
+    if (!res.length) nav.err = "Nothing found for \"" + q + "\" — try adding the town or a postcode";
+    else if (navMap) {
+      const pts = res.map(r => [r.lat, r.lon]); const h = navHere(); if (h) pts.push([h.lat, h.lon]);
+      navMap.fitBounds(pts, { padding: [30, 30], maxZoom: 15 });
+    }
+  } catch { nav.err = "Search didn't work — check the connection"; }
+  nav.busy = ""; mapsRender();
+}
+
+/* --- routing --- */
+const VTYPE_OSRM = (t, mod) => {
+  if (t === "depart") return 1; if (t === "arrive") return 4;
+  if (/roundabout|rotary/.test(t) && t !== "exit roundabout" && t !== "exit rotary") return 26;
+  if (t === "exit roundabout" || t === "exit rotary") return 27;
+  const m = mod || "straight";
+  if (t === "off ramp") return /left/.test(m) ? 21 : 20;
+  if (t === "on ramp") return /left/.test(m) ? 19 : 18;
+  if (t === "merge") return 25;
+  return { "uturn": 13, "sharp right": 11, "right": 10, "slight right": 9, "straight": 8, "slight left": 16, "left": 15, "sharp left": 14 }[m] || 8;
+};
+function osrmText(s) {
+  const t = s.maneuver.type, m = s.maneuver.modifier || "", road = s.name || s.ref || "";
+  const onto = road ? " onto " + road : "";
+  if (t === "depart") return "Head off" + (road ? " on " + road : "");
+  if (t === "arrive") return "You have arrived at your destination";
+  if (/roundabout|rotary/.test(t)) return s.maneuver.exit ? "At the roundabout, take the " + ordinal(s.maneuver.exit) + " exit" + onto : "Go round the roundabout" + onto;
+  if (t === "off ramp") return "Take the exit" + (s.destinations ? " towards " + s.destinations : onto);
+  if (t === "on ramp") return "Take the slip road" + onto;
+  if (t === "fork") return "Keep " + (/left/.test(m) ? "left" : "right") + " at the fork" + onto;
+  if (t === "merge") return "Merge" + onto;
+  if (m === "uturn") return "Make a U-turn" + onto;
+  if (m === "straight") return "Continue" + onto;
+  return (t === "end of road" ? "At the end of the road, turn " : "Turn ") + m + onto;
+}
+const ordinal = n => (["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"][n - 1]) || n + "th";
+async function navFetchRoute(from, to) {
+  const loc0 = { lat: from.lat, lon: from.lon };
+  if (from.heading != null && (from.speed || 0) > 3) { loc0.heading = Math.round(from.heading); loc0.heading_tolerance = 60; }
+  const body = { locations: [loc0, { lat: to.lat, lon: to.lon }], costing: "auto",
+    costing_options: { auto: { use_highways: mapsAvoid ? 0 : 0.5 } }, directions_options: { units: "miles", language: "en-GB" } };
+  try {
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 15000);
+    const r = await fetch(VALHALLA + "?json=" + encodeURIComponent(JSON.stringify(body)), { signal: ctl.signal });
+    clearTimeout(tm);
+    const j = await r.json();
+    if (!r.ok || !j.trip) throw new Error((j && j.error) || "route failed");
+    const leg = j.trip.legs[0];
+    return finishRoute(decodePolyline6(leg.shape), leg.maneuvers.map(m => ({
+      type: m.type, text: m.instruction, alert: m.verbal_transition_alert_instruction || m.verbal_pre_transition_instruction || m.instruction,
+      pre: m.verbal_pre_transition_instruction || m.instruction, idx: m.begin_shape_index, time: m.time,
+      exit: m.roundabout_exit_count || 0, road: (m.street_names || [])[0] || "",
+      sign: m.sign && m.sign.exit_toward_elements ? m.sign.exit_toward_elements.map(e => e.text).join(", ") : "",
+    })), j.trip.summary.time);
+  } catch (e) {
+    if (e && /No path|No suitable edges/i.test(e.message || "")) throw new Error("Couldn't find a driving route there");
+  }
+  // Fallback: OSRM's public server
+  const ex = mapsAvoid ? "&exclude=motorway" : "";
+  let r = await fetch(OSRM + from.lon + "," + from.lat + ";" + to.lon + "," + to.lat + "?overview=full&geometries=geojson&steps=true" + ex).catch(() => null);
+  if (r && !r.ok && ex) r = await fetch(OSRM + from.lon + "," + from.lat + ";" + to.lon + "," + to.lat + "?overview=full&geometries=geojson&steps=true").catch(() => null);
+  const j = r ? await r.json().catch(() => null) : null;
+  if (!j || !j.routes || !j.routes.length) throw new Error("Couldn't work out a route — check the connection");
+  const rt = j.routes[0], coords = rt.geometry.coordinates.map(c => ({ lat: c[1], lon: c[0] })), mans = [];
+  let idx = 0;
+  rt.legs[0].steps.forEach(s => {
+    const [lon, lat] = s.maneuver.location;
+    let best = idx, bd = Infinity;
+    for (let i = idx; i < coords.length; i++) { const d = Math.abs(coords[i].lat - lat) + Math.abs(coords[i].lon - lon); if (d < bd) { bd = d; best = i; } if (d < 1e-7) break; }
+    idx = best;
+    const text = osrmText(s);
+    mans.push({ type: VTYPE_OSRM(s.maneuver.type, s.maneuver.modifier), text, alert: text, pre: text, idx: best, time: s.duration, exit: s.maneuver.exit || 0, road: s.name || "" });
+  });
+  return finishRoute(coords, mans, rt.duration);
+}
+function finishRoute(coords, mans, secs) {
+  const cum = [0];
+  for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + geoDist(coords[i - 1], coords[i]));
+  mans.forEach(m => { m.at = cum[Math.min(m.idx, cum.length - 1)]; m.said = {}; });
+  return { coords, cum, mans, total: cum[cum.length - 1], secs };
+}
+async function navPlan() {
+  const from = navHere();
+  if (!nav.dest) return;
+  if (!from) { nav.busy = ""; nav.err = ""; mapsRender(); return; }
+  nav.busy = "Finding the best route…"; nav.err = ""; mapsRender();
+  try {
+    nav.route = await navFetchRoute(from, nav.dest);
+    nav.along = 0; nav.seg = 0; nav.next = 1;
+  } catch (e) { nav.route = null; nav.err = e.message; }
+  nav.busy = ""; navUpdateLayers();
+  if (!nav.active) navFitAll();
+  mapsRender();
+}
+function navSetDest(d) {
+  nav.dest = { name: d.name, sub: d.sub || d.address || "", lat: +d.lat, lon: +d.lon, q: d.q || (d.lat + "," + d.lon) };
+  nav.results = null; nav.route = null; nav.arrived = false;
+  mapsRecent = [{ name: nav.dest.name, q: nav.dest.q, lat: nav.dest.lat, lon: nav.dest.lon, sub: nav.dest.sub },
+    ...mapsRecent.filter(x => x.q !== nav.dest.q && !(x.lat === nav.dest.lat && x.lon === nav.dest.lon))].slice(0, 8);
+  mapsSave();
+  navUpdateLayers(); navFitAll();
+  navPlan();
+}
+// Open a place in the sat nav (from saved places, WhatsApp locations, …). dest: { name, q, lat?, lon?, address? }
+async function mapsShow(dest, startNow) {
   setPane("maps");
+  if (nav.active) navStop(true);
+  let d = dest;
+  if (d.lat == null || d.lon == null) {
+    const m = String(d.q || "").match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (m) d = { ...d, lat: +m[1], lon: +m[2] };
+    else {
+      nav.busy = "Finding " + d.name + "…"; mapsRender();
+      const r = await navGeocode(d.q || d.name).catch(() => []);
+      nav.busy = "";
+      if (!r.length) { nav.err = "Couldn't find " + d.name; mapsRender(); return; }
+      d = { ...d, lat: r[0].lat, lon: r[0].lon, sub: d.sub || r[0].sub };
+      const sp = mapsPlaces.find(p => p.q === dest.q && p.lat == null);
+      if (sp) { sp.lat = d.lat; sp.lon = d.lon; mapsSave(); }
+    }
+  }
+  navSetDest(d);
+  if (startNow) { for (let i = 0; i < 300 && nav.busy; i++) await sleepMs(100); if (nav.route) navStart(); }
 }
-function mapsLocate() {                                   // fall back to the browser's location if there's no car location
-  if (mapsHere || !navigator.geolocation) return;
-  navigator.geolocation.getCurrentPosition(pos => { mapsHere = { lat: pos.coords.latitude, lon: pos.coords.longitude }; if (document.body.classList.contains("show-maps") && !mapsDest) mapsRender(); }, () => {}, { timeout: 8000, maximumAge: 300000 });
+
+/* --- turn-by-turn --- */
+let navSpeech = Promise.resolve();
+function navSay(text) {
+  if (!navVoice || !text) return;
+  navSpeech = navSpeech.then(async () => {
+    for (let i = 0; i < 40 && curAudio; i++) await sleepMs(250);      // let a WhatsApp read-out finish first
+    speechStopped = false;
+    if (navDuck) await duckSpotify();
+    try { await speakText(text); } catch {}
+    finally { if (navDuck) await unduckSpotify(); }
+  });
 }
+function navStart() {
+  if (!nav.route) return;
+  unlockAudio();
+  nav.active = true; nav.follow = true; nav.arrived = false; nav.offCount = 0;
+  document.body.classList.add("nav-on");
+  navStartPosition();
+  const first = nav.route.mans[0];
+  navSay(first ? first.pre : "");
+  navProgress(); navUpdateCar(); mapsRender();
+}
+function navStop(silent) {
+  nav.active = false; nav.route = silent ? nav.route : nav.route; nav.offCount = 0;
+  document.body.classList.remove("nav-on");
+  navSwitcherLabel();
+  if (!silent) { navFitAll(); mapsRender(); }
+}
+function navNextPhrases(m, dist) {
+  // What we'll say for maneuver m: a long-range warning, a closer warning, then "now"
+  return { far: sayDist(dist) + ", " + lc(m.alert), now: m.pre };
+}
+function navProgress() {
+  const r = nav.route, p = nav.pos;
+  if (!r || !p || !nav.active) return navRenderLive();
+  // Find where we are on the route (look ahead from where we were; search everything if we seem lost)
+  let best = null;
+  const lo = Math.max(0, nav.seg - 3), hi = nav.offCount ? r.coords.length - 1 : Math.min(r.coords.length - 1, nav.seg + 400);
+  for (let i = lo; i < hi; i++) {
+    const pr = projectOnSeg(p, r.coords[i], r.coords[i + 1]);
+    const along = r.cum[i] + pr.t * (r.cum[i + 1] - r.cum[i]);
+    if (along < nav.along - 60) continue;
+    if (!best || pr.d < best.d - 1) best = { d: pr.d, i, along };
+  }
+  if (!best) best = { d: Infinity, i: nav.seg, along: nav.along };
+  const tol = Math.max(45, Math.min(120, (p.acc || 30) * 1.5));
+  if (best.d > tol) nav.offCount++; else { nav.offCount = 0; nav.seg = best.i; nav.along = Math.max(nav.along, best.along); }
+  // Off the route for a few updates → work out a new route from here
+  if (nav.offCount >= 3 && !nav.rerouting && Date.now() - nav.rerouteAt > 10000) navReroute();
+  // Arrived?
+  if (r.total - nav.along < 30 || geoDist(p, nav.dest) < 25) return navArrive();
+  // Next instruction
+  let n = r.mans.findIndex((m, k) => k > 0 && m.at > nav.along + 3);
+  if (n < 0) n = r.mans.length - 1;
+  if (n !== nav.next) { nav.next = n; const m = r.mans[n]; m.first = m.at - nav.along; navPrefetch(m); }
+  const m = r.mans[n], dist = m.at - nav.along, spd = p.speed || 0;
+  if (m.first == null) m.first = dist;
+  if (!nav.rerouting && nav.offCount === 0) {
+    // Long-range warning: 1 mile on fast roads, half a mile on main roads, 300 yards in town
+    const farAt = spd > 22 ? MI : spd > 13 ? 0.5 * MI : 300;
+    const nowAt = Math.max(45, spd * 7);
+    if (!m.said.far && dist <= farAt && dist > nowAt + 120 && m.first > farAt * 0.7) { m.said.far = 1; navSay(sayDist(dist) + ", " + lc(m.alert)); }
+    if (!m.said.now && dist <= nowAt) { m.said.now = 1; m.said.far = 1; if (m.type < 4 || m.type > 6) navSay(m.pre); }
+  }
+  navRenderLive();
+}
+function navPrefetch(m) {
+  if (!navVoice || !waBridge || !m) return;
+  try { prefetchSpeech(m.pre); } catch {}
+}
+async function navReroute() {
+  nav.rerouting = true; nav.rerouteAt = Date.now(); navRenderLive();
+  try {
+    const r = await navFetchRoute(nav.pos, nav.dest);
+    nav.route = r; nav.along = 0; nav.seg = 0; nav.next = 1; nav.offCount = 0;
+    navUpdateLayers();
+  } catch {}
+  nav.rerouting = false;
+  navProgress();
+}
+function navArrive() {
+  if (nav.arrived) return;
+  nav.arrived = true;
+  const last = nav.route.mans[nav.route.mans.length - 1];
+  navSay(last && last.pre ? last.pre : "You have arrived at your destination.");
+  toast("🏁 You've arrived at " + nav.dest.name);
+  setTimeout(() => { if (nav.arrived) { navStop(); nav.route = null; navUpdateLayers(); mapsRender(); } }, 4000);
+  navRenderLive();
+}
+function navArrow(m) {
+  if (!m) return "⬆";
+  const t = m.type;
+  if (t === 26 || t === 27) return "⟳";
+  if (t >= 4 && t <= 6) return "🏁";
+  if (t === 28 || t === 29) return "⛴";
+  return { 9: "↗", 10: "➡", 11: "↘", 12: "↷", 13: "↶", 14: "↙", 15: "⬅", 16: "↖", 18: "↗", 20: "↗", 23: "↗", 37: "↗", 19: "↖", 21: "↖", 24: "↖", 38: "↖", 2: "➡", 3: "⬅" }[t] || "⬆";
+}
+function navRemaining() {
+  const r = nav.route; if (!r) return null;
+  const n = Math.max(1, nav.next), m = r.mans[n], prev = r.mans[n - 1];
+  const legLen = Math.max(1, m.at - prev.at), left = Math.max(0, m.at - nav.along);
+  let secs = (left / legLen) * (prev.time || 0);
+  for (let k = n; k < r.mans.length; k++) secs += r.mans[k].time || 0;
+  return { dist: Math.max(0, r.total - nav.along), secs };
+}
+
+/* --- screen --- */
+const navTop = el("div", "nav-top"), navBottom = el("div", "nav-bottom");
+const navMapWrap = el("div", "nav-map-wrap");
+const navFollowBtn = btn("◎", "nav-fab", () => { nav.follow = true; navRenderFollow(); navUpdateCar(); if (!nav.active) { const h = navHere(); if (h && navMap) navMap.setView([h.lat, h.lon], 16); } });
+const navZoomIn = btn("+", "nav-fab", () => navMap && navMap.zoomIn()), navZoomOut = btn("−", "nav-fab", () => navMap && navMap.zoomOut());
+const navFabs = el("div", "nav-fabs"); navFabs.append(navZoomIn, navZoomOut, navFollowBtn);
+navMapWrap.append(navMapEl, navFabs);
+function navRenderFollow() { navFollowBtn.classList.toggle("on", !!nav.follow); }
+function navSwitcherLabel() {
+  document.querySelectorAll('.switcher button[data-pane="maps"], .seg button[data-pane="maps"]').forEach(b => {
+    if (nav.active && nav.route && !nav.arrived) {
+      const m = nav.route.mans[nav.next];
+      b.textContent = navArrow(m) + " " + (m ? fmtDist(Math.max(0, m.at - nav.along)) : "");
+    } else b.textContent = "🗺 Maps";
+  });
+}
+function navRenderLive() {
+  navSwitcherLabel();
+  if (!nav.active || !nav.route) return;
+  const r = nav.route, m = r.mans[nav.next], dist = m ? Math.max(0, m.at - nav.along) : 0;
+  const after = r.mans[nav.next + 1];
+  const top = [];
+  if (nav.arrived) top.push(el("div", "nav-ins", "🏁 You've arrived at " + nav.dest.name));
+  else if (nav.rerouting || nav.offCount >= 3) top.push(el("div", "nav-ins", "↻ Finding a new route…"));
+  else {
+    const row = el("div", "nav-row");
+    const ar = el("div", "nav-arrow-big", navArrow(m)); if (m && (m.type === 26 || m.type === 27) && m.exit) ar.appendChild(el("span", "nav-exit", String(m.exit)));
+    const tx = el("div", "nav-txt");
+    tx.append(el("div", "nav-dist", fmtDist(dist)), el("div", "nav-ins", m ? m.text.replace(/\.$/, "") : ""));
+    if (m && m.sign) tx.appendChild(el("div", "nav-sign", "→ " + m.sign));
+    row.append(ar, tx); top.push(row);
+    if (after && after.at - (m ? m.at : 0) < 250 && nav.next > 0) top.push(el("div", "nav-then", "Then " + navArrow(after) + " " + lc(after.text.replace(/\.$/, ""))));
+  }
+  if (nav.pos && nav.pos.src === "car") top.push(el("div", "nav-src", "Using the car's location (updates every 15 s) — this browser isn't sharing GPS"));
+  navTop.replaceChildren(...top);
+  const rem = navRemaining();
+  const info = el("div", "nav-eta");
+  if (rem) info.append(el("b", null, fmtClock(Date.now() + rem.secs * 1000)), el("span", null, fmtMins(rem.secs) + " · " + fmtDist(rem.dist)));
+  navBottom.replaceChildren(info,
+    btn(navVoice ? "🔊" : "🔇", "btn nav-sq" + (navVoice ? " on" : ""), () => { navVoice = !navVoice; store.set("nav_voice", navVoice ? "1" : "0"); navRenderLive(); toast(navVoice ? "Voice directions on" : "Voice directions off"); }),
+    btn(nav.follow ? "Overview" : "Follow", "btn nav-sq", () => { nav.follow = !nav.follow; navRenderFollow(); if (nav.follow) navUpdateCar(); else navFitAll(); navRenderLive(); }),
+    btn("✕ End", "btn warn nav-end", () => { navStop(); }));
+}
+function navRenderStatus() { if (document.body.classList.contains("show-maps") && !nav.active) mapsRender(); }
+
 function mapsRender() {
   const box = $("mapsBody"), n = [], msg = t => el("div", "msg", t);
-  if (!mapsKey) {
-    n.push(msg("Maps needs a free Google Maps key. Create one (steps in the setup guide, \"Google Maps\"), then paste it here:"));
-    const inp = el("input"); inp.type = "text"; inp.placeholder = "Google Maps API key"; inp.setAttribute("autocapitalize", "off");
-    n.push(inp, btn("Save key", "btn primary", () => {
-      const k = inp.value.trim(); if (!k) return;
-      mapsKey = k; store.set("maps_key", k); mapsRender();
-    }));
-    box.replaceChildren(...n); return;
+  navStartPosition();
+  navEnsureMap().catch(e => { nav.err = e.message; });
+  if (nav.active) {
+    n.push(navTop, navMapWrap, navBottom);
+    box.replaceChildren(...n);
+    navRenderLive(); navRenderFollow();
+    if (navMap) setTimeout(() => navMap.invalidateSize(), 0);
+    return;
   }
-  if (!carData && carCanNavigate()) bridge("/api/tesla/vehicle", "GET", null, waBridge, 30000).then(d => { carData = d; if (!mapsDest) mapsRender(); }).catch(() => {});
-  if (!(carData && carData.location)) mapsLocate();
-
   // Search
-  const inp = el("input"); inp.type = "search"; inp.placeholder = "Search a place, address or postcode"; inp.setAttribute("autocapitalize", "off");
-  if (mapsDest) inp.value = mapsDest.name;
-  const go = () => { const q = inp.value.trim(); if (q) mapsShow({ name: q, q }, false); };
-  inp.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
-  const row = el("div", "search-row"); row.appendChild(inp);
-  if (waBridge) { const mic = el("button", "btn mic", "🎤"); mic.onclick = () => dictate(inp, mic, true); row.appendChild(mic); }
+  const row = el("div", "search-row maps-search");
+  const inp = el("input"); inp.type = "search"; inp.placeholder = "Where to? Place, address or postcode"; inp.setAttribute("autocapitalize", "off");
+  inp.value = nav.dest ? nav.dest.name : nav.query;
+  let viaMic = false;
+  const go = () => navSearch(inp.value);
+  inp.onkeydown = e => { if (e.key === "Enter") go(); };
+  inp.oninput = () => { if (viaMic) { viaMic = false; go(); } };
+  row.appendChild(inp);
+  if (waBridge) { const mic = el("button", "btn mic", "🎤"); mic.onclick = () => { viaMic = true; dictate(inp, mic, true); }; row.appendChild(mic); }
   row.appendChild(btn("Go", "btn primary", go));
   n.push(row);
-
-  // Saved + recent
-  const chips = el("div", "map-chips");
-  mapsPlaces.forEach(p => chips.appendChild(btn("★ " + p.name, "chipb", () => mapsShow(p, true))));
-  mapsRecent.filter(r => !mapsPlaces.some(p => p.q === r.q)).slice(0, 6).forEach(r => chips.appendChild(btn("🕘 " + r.name, "chipb", () => mapsShow(r, false))));
-  if (chips.children.length) n.push(chips);
-
-  // Map
-  const f = el("iframe", "map-frame"); f.src = mapsUrl(); f.loading = "lazy"; f.referrerPolicy = "no-referrer-when-downgrade";
-  f.setAttribute("allowfullscreen", ""); f.title = "Google Map";
-  n.push(f);
-
-  if (mapsDest) {
-    const o = mapsOrigin();
-    n.push(el("div", "map-route", mapsDirections
-      ? (o ? "Route from " + o.label + " to " + mapsDest.name + (mapsAvoid ? " · avoiding motorways" : "") : "Add a start point to see the route")
-      : mapsDest.name));
-    const acts = el("div", "map-actions");
-    if (!mapsDirections) acts.appendChild(btn("🚗 Directions", "btn primary", () => { mapsDirections = true; mapsRender(); }));
-    else {
-      acts.appendChild(btn(mapsAvoid ? "✓ Avoiding motorways" : "Avoid motorways", "btn" + (mapsAvoid ? " on" : ""), () => { mapsAvoid = !mapsAvoid; store.set("maps_avoid", mapsAvoid ? "1" : "0"); mapsRender(); }));
-    }
-    if (carCanNavigate()) { const nb = el("button", "nav-btn", "🧭 Send to car"); nb.onclick = () => carNavigate({ text: mapsDest.q }); acts.appendChild(nb); }
-    const ext = "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(mapsDest.q) + (o ? "&origin=" + encodeURIComponent(o.q) : "") + "&travelmode=driving";
-    acts.appendChild(btn("↗ Open in Google Maps", "btn", () => window.open(ext, "_blank")));
-    const saved = mapsPlaces.some(p => p.q === mapsDest.q);
-    acts.appendChild(btn(saved ? "★ Saved" : "☆ Save place", "btn" + (saved ? " on" : ""), () => {
-      if (saved) { mapsPlaces = mapsPlaces.filter(p => p.q !== mapsDest.q); mapsSave(); mapsRender(); return; }
-      const nm = mapsDest.name;
-      mapsPlaces.push({ name: nm, q: mapsDest.q }); mapsSave(); toast("★ Saved " + nm); mapsRender();
-    }));
-    acts.appendChild(btn("✕ Clear", "btn", () => { mapsDest = null; mapsDirections = false; mapsRender(); }));
-    n.push(acts);
-    if (mapsDirections) {
-      // Start point: car (default) or typed
-      const fr = el("div", "search-row");
-      const fi = el("input"); fi.type = "text"; fi.placeholder = "Start from: " + (carData && carData.location ? "the car (default)" : "type a place or postcode"); fi.value = mapsFrom;
-      fr.append(fi, btn("Set start", "btn", () => { mapsFrom = fi.value.trim(); mapsRender(); }));
-      if (mapsFrom) fr.appendChild(btn("Use car", "btn", () => { mapsFrom = ""; mapsRender(); }));
-      n.push(fr);
-    }
-  } else n.push(msg("Search for somewhere, or tap a saved or recent place. ★ saved places open straight to directions."));
-
-  // Manage saved places (rename Home/Work etc.)
-  if (mapsPlaces.length) {
-    const m = el("div", "car-card"); m.appendChild(el("h4", null, "Saved places"));
-    mapsPlaces.forEach((p, i) => {
-      const r = el("div", "edit-row");
-      const nm = el("input"); nm.type = "text"; nm.value = p.name; nm.style.flex = "1";
-      nm.onchange = () => { mapsPlaces[i].name = nm.value.trim() || p.name; mapsSave(); mapsRender(); };
-      const d = el("button", "del", "✕"); d.onclick = () => { mapsPlaces.splice(i, 1); mapsSave(); mapsRender(); };
-      r.append(nm, el("small", "msg", p.q.length > 24 ? "" : p.q), d); m.appendChild(r);
-    });
-    m.appendChild(el("div", "msg", "Tip: rename a saved place to Home or Work."));
-    n.push(m);
+  if (!nav.results && !nav.dest && (mapsPlaces.length || mapsRecent.length)) {
+    const chips = el("div", "map-chips");
+    mapsPlaces.forEach(p => chips.appendChild(btn("★ " + p.name, "chipb", () => mapsShow(p))));
+    mapsRecent.filter(r => !mapsPlaces.some(p => p.q === r.q)).slice(0, 6).forEach(r => chips.appendChild(btn("🕘 " + r.name, "chipb", () => mapsShow(r))));
+    n.push(chips);
   }
-  $("mapsDot").classList.toggle("off", !mapsOrigin());
+  if (nav.busy) n.push(msg(nav.busy));
+  if (nav.err) n.push(el("div", "msg err", nav.err));
+  // Search results
+  if (nav.results && nav.results.length) {
+    const list = el("div", "nav-results");
+    const here = navHere();
+    nav.results.forEach(r => {
+      const it = el("button", "nav-res");
+      const tx = el("div", "txt"); tx.append(el("div", "t", r.name), el("div", "s", r.sub || ""));
+      it.append(tx);
+      if (here) it.appendChild(el("div", "d", fmtDist(geoDist(here, r))));
+      it.onclick = () => navSetDest(r);
+      list.appendChild(it);
+    });
+    n.push(list);
+    n.push(btn("✕ Close results", "btn", () => { nav.results = null; nav.err = ""; mapsRender(); }));
+  }
+  n.push(navMapWrap);
+  // Route preview
+  if (nav.dest && !nav.results) {
+    const card = el("div", "nav-card");
+    card.appendChild(el("div", "nav-dest", "📍 " + nav.dest.name));
+    if (nav.dest.sub) card.appendChild(el("div", "s", nav.dest.sub));
+    if (nav.route) {
+      card.appendChild(el("div", "nav-sum", fmtMins(nav.route.secs) + " · " + fmtDist(nav.route.total) + " · arrive " + fmtClock(Date.now() + nav.route.secs * 1000) + (mapsAvoid ? " · no motorways" : "")));
+    } else if (!navHere() && !nav.busy) card.appendChild(el("div", "s", "Waiting for your location… (allow location for this site, or connect the car in the Car panel)"));
+    n.push(card);
+    const acts = el("div", "map-actions");
+    if (nav.route) acts.appendChild(btn("▶ Start", "btn primary nav-go", navStart));
+    acts.appendChild(btn(mapsAvoid ? "✓ Avoiding motorways" : "Avoid motorways", "btn" + (mapsAvoid ? " on" : ""), () => { mapsAvoid = !mapsAvoid; store.set("maps_avoid", mapsAvoid ? "1" : "0"); nav.route = null; navUpdateLayers(); navPlan(); }));
+    if (carCanNavigate()) { const nb = el("button", "nav-btn", "🧭 Send to car"); nb.onclick = () => carNavigate({ lat: nav.dest.lat, lon: nav.dest.lon, name: [nav.dest.name, nav.dest.sub].filter(Boolean).join(", ") }); acts.appendChild(nb); }
+    const saved = mapsPlaces.some(p => p.q === nav.dest.q);
+    acts.appendChild(btn(saved ? "★ Saved" : "☆ Save", "btn" + (saved ? " on" : ""), () => {
+      if (saved) mapsPlaces = mapsPlaces.filter(p => p.q !== nav.dest.q);
+      else { mapsPlaces.push({ name: nav.dest.name, q: nav.dest.q, lat: nav.dest.lat, lon: nav.dest.lon, sub: nav.dest.sub }); toast("★ Saved " + nav.dest.name); }
+      mapsSave(); mapsRender();
+    }));
+    acts.appendChild(btn("↗ Google Maps", "btn", () => window.open("https://www.google.com/maps/dir/?api=1&destination=" + nav.dest.lat + "," + nav.dest.lon + "&travelmode=driving", "_blank")));
+    acts.appendChild(btn("✕ Clear", "btn", () => { nav.dest = null; nav.route = null; nav.err = ""; nav.query = ""; navUpdateLayers(); mapsRender(); }));
+    n.push(acts);
+  }
+  // Settings + saved places
+  if (!nav.dest && !nav.results) {
+    const opts = el("div", "map-actions");
+    opts.appendChild(btn(navVoice ? "🔊 Voice on" : "🔇 Voice off", "btn" + (navVoice ? " on" : ""), () => { navVoice = !navVoice; store.set("nav_voice", navVoice ? "1" : "0"); mapsRender(); }));
+    opts.appendChild(btn(navDuck ? "✓ Lower music for directions" : "Lower music for directions", "btn" + (navDuck ? " on" : ""), () => { navDuck = !navDuck; store.set("nav_duck", navDuck ? "1" : "0"); mapsRender(); }));
+    opts.appendChild(btn(navNight ? "🌙 Night map" : "☀️ Day map", "btn", () => { navNight = !navNight; store.set("nav_night", navNight ? "1" : "0"); navSetTiles(); mapsRender(); }));
+    n.push(opts);
+    if (mapsPlaces.length) {
+      const sp = el("div", "car-card"); sp.appendChild(el("h4", null, "Saved places"));
+      mapsPlaces.forEach((p, i) => {
+        const r2 = el("div", "edit-row");
+        const nm = el("input"); nm.type = "text"; nm.value = p.name; nm.style.flex = "1";
+        nm.onchange = () => { mapsPlaces[i].name = nm.value.trim() || p.name; mapsSave(); mapsRender(); };
+        const d = el("button", "del", "✕"); d.onclick = () => { mapsPlaces.splice(i, 1); mapsSave(); mapsRender(); };
+        r2.append(nm, d); sp.appendChild(r2);
+      });
+      sp.appendChild(el("div", "msg", "Tip: rename a saved place to Home or Work."));
+      n.push(sp);
+    }
+  }
+  $("mapsDot").classList.toggle("off", !navHere());
   box.replaceChildren(...n);
+  if (navMap) setTimeout(() => navMap.invalidateSize(), 0);
 }
 
 setPane(["wa", "car", "radio", "maps"].includes(store.get("pane")) ? store.get("pane") : "spotify");
