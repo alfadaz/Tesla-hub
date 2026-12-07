@@ -267,6 +267,13 @@
   .sheet-box { width: min(720px, 96vw); max-height: 88vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line);
     border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
   .sheet-box h3 { margin: 0 0 4px; font-size: 24px; }
+  .mt-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 16px; }
+  .mt-row .k { color: var(--muted, #888); flex-shrink: 0; }
+  .mt-row .v { text-align: right; overflow-wrap: anywhere; }
+  .mt-meter { height: 12px; border-radius: 6px; background: var(--line); overflow: hidden; margin-top: 10px; }
+  .mt-meter i { display: block; height: 100%; width: 0; background: #3ecf6e; transition: width .08s; }
+  .mt-video { width: 100%; max-height: 46vh; object-fit: contain; background: #000; border-radius: 12px; margin-top: 10px; }
+  .mt-sub { margin-top: 12px; font-size: 16px; }
   .sheet-box .wa-row { background: var(--panel2); padding: 14px; }
   .sheet-box .row .btn { flex: 1; padding: 18px; font-size: 20px; }
   .speakbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 110px; z-index: 75; background: var(--panel);
@@ -1040,7 +1047,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.07-28";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.07-29";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -4497,6 +4504,12 @@ function openSettings() {
     kc.appendChild(kseg);
     kc.appendChild(el("div", "s", "The hub keyboard appears above the search box so the results stay visible."));
     n.push(kc);
+    // Camera + microphone test
+    const mc = el("div", "nav-card"); mc.appendChild(el("div", "nav-dest", "Camera & microphone"));
+    mc.appendChild(el("div", "s", "Check what the car's browser lets the hub use: record and play back the microphone, and see the cabin camera and its details."));
+    const mr = el("div", "map-actions"); mr.style.marginTop = "10px";
+    mr.appendChild(btn("🎙 Test microphone & camera", "btn primary", () => { close(); openMediaTest(); }));
+    mc.appendChild(mr); n.push(mc);
     // Version + updates
     const vc = el("div", "nav-card"); vc.appendChild(el("div", "nav-dest", "Version " + APP_VERSION));
     const vs = el("div", "s"); vc.appendChild(vs);
@@ -4520,6 +4533,131 @@ function openSettings() {
   draw(); sh.appendChild(box); document.body.appendChild(sh);
 }
 $("swSettings").onclick = openSettings;
+
+/* ---------- Camera & microphone test (Tesla 2026.26+ lets websites use the cabin camera and mic) ---------- */
+function openMediaTest() {
+  const sh = el("div", "sheet"), box = el("div", "sheet-box mt-box");
+  let streams = [], actx = null, raf = 0, rec = null, playUrl = "";
+  const stopAll = () => {
+    cancelAnimationFrame(raf); raf = 0;
+    try { rec && rec.state !== "inactive" && rec.stop(); } catch (_) {}
+    streams.forEach(s => s.getTracks().forEach(t => t.stop())); streams = [];
+    if (actx) { try { actx.close(); } catch (_) {} actx = null; }
+  };
+  const close = () => { stopAll(); if (playUrl) URL.revokeObjectURL(playUrl); sh.remove(); };
+  sh.onclick = e => { if (e.target === sh) close(); };
+  const head = el("div", "wa-head"); head.append(el("h3", null, "Camera & microphone"), btn("✕", "btn", close));
+  const md = navigator.mediaDevices;
+  const carState = () => carData ? (carData.driving ? "Driving" : "Parked") : "Unknown (car not connected)";
+  const info = el("div", "nav-card");
+  const line = (k, v) => { const r = el("div", "mt-row"); r.append(el("span", "k", k), el("span", "v", String(v))); return r; };
+  const drawInfo = () => info.replaceChildren(el("div", "nav-dest", "Browser support"),
+    line("Camera/mic API", md && md.getUserMedia ? "Yes" : "No — this browser can't use them"),
+    line("Secure page (HTTPS)", window.isSecureContext ? "Yes" : "No"),
+    line("Recording", typeof MediaRecorder !== "undefined" ? "Yes" : "No"),
+    line("Car", carState()));
+  drawInfo();
+
+  // Microphone
+  const mic = el("div", "nav-card"); mic.appendChild(el("div", "nav-dest", "Microphone"));
+  const micS = el("div", "s", "Tap Record and speak for 5 seconds. The bar shows the level; then it plays back.");
+  const meter = el("div", "mt-meter"), bar = el("i"); meter.appendChild(bar);
+  const micInfo = el("div"), audio = el("audio"); audio.controls = true; audio.style.cssText = "width:100%;margin-top:10px;display:none";
+  const micBtns = el("div", "map-actions"); micBtns.style.marginTop = "10px";
+  const recBtn = btn("● Record 5 seconds", "btn primary", async () => {
+    if (!md || !md.getUserMedia) { micS.textContent = "This browser doesn't offer the microphone to websites."; return; }
+    recBtn.disabled = true; micS.textContent = "Asking for the microphone… (allow it on the car's pop-up)";
+    let s;
+    try { s = await md.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+    catch (e) { recBtn.disabled = false; micS.textContent = "Not allowed: " + (e.name || "") + " " + (e.message || ""); return; }
+    streams.push(s);
+    const t = s.getAudioTracks()[0], st = t.getSettings ? t.getSettings() : {};
+    micInfo.replaceChildren(line("Device", t.label || "(no name)"),
+      line("Sample rate", st.sampleRate ? st.sampleRate + " Hz" : "—"),
+      line("Channels", st.channelCount || "—"),
+      line("Echo cancel / noise suppress", (st.echoCancellation ? "on" : "off") + " / " + (st.noiseSuppression ? "on" : "off")),
+      line("Car at the time", carState()));
+    try {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      const an = actx.createAnalyser(); an.fftSize = 512; actx.createMediaStreamSource(s).connect(an);
+      const buf = new Uint8Array(an.fftSize);
+      const tick = () => { an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128));
+        bar.style.width = Math.min(100, m / 128 * 220) + "%"; raf = requestAnimationFrame(tick); };
+      tick();
+    } catch (_) {}
+    if (typeof MediaRecorder === "undefined") { micS.textContent = "The microphone works (watch the bar), but this browser can't record it."; recBtn.disabled = false; return; }
+    const type = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"].find(x => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(x)) || "";
+    const chunks = [];
+    try { rec = new MediaRecorder(s, type ? { mimeType: type } : undefined); }
+    catch (e) { micS.textContent = "Couldn't start recording: " + e.message; recBtn.disabled = false; return; }
+    rec.ondataavailable = e => e.data && e.data.size && chunks.push(e.data);
+    rec.onstop = () => {
+      stopAll(); bar.style.width = "0";
+      const blob = new Blob(chunks, { type: rec.mimeType || type || "audio/webm" });
+      if (playUrl) URL.revokeObjectURL(playUrl);
+      playUrl = URL.createObjectURL(blob); audio.src = playUrl; audio.style.display = "";
+      micInfo.appendChild(line("Recorded", (rec.mimeType || type || "?") + ", " + Math.round(blob.size / 1024) + " KB"));
+      micS.textContent = blob.size ? "Playing it back…" : "Recorded nothing — the microphone may be blocked.";
+      audio.play().catch(() => { micS.textContent = "Tap ▶ to hear the recording."; });
+      recBtn.disabled = false;
+    };
+    let left = 5; micS.textContent = "Recording… " + left;
+    rec.start();
+    const iv = setInterval(() => { left--; if (left > 0 && rec.state === "recording") micS.textContent = "Recording… " + left;
+      else { clearInterval(iv); if (rec.state === "recording") rec.stop(); } }, 1000);
+  });
+  micBtns.appendChild(recBtn);
+  mic.append(micS, meter, micBtns, micInfo, audio);
+
+  // Camera
+  const cam = el("div", "nav-card"); cam.appendChild(el("div", "nav-dest", "Cabin camera"));
+  const camS = el("div", "s", "Tap Start camera. The car only allows the camera when parked.");
+  const video = el("video", "mt-video"); video.muted = true; video.playsInline = true; video.autoplay = true; video.style.display = "none";
+  const camInfo = el("div"), devList = el("div");
+  const camBtns = el("div", "map-actions"); camBtns.style.marginTop = "10px";
+  const fmt = o => o == null ? "—" : typeof o === "object" ? (o.min != null ? o.min + "–" + o.max : Array.isArray(o) ? o.join(", ") : JSON.stringify(o)) : String(o);
+  const startCam = async hd => {
+    if (!md || !md.getUserMedia) { camS.textContent = "This browser doesn't offer the camera to websites."; return; }
+    streams.filter(s => s.getVideoTracks().length).forEach(s => s.getTracks().forEach(t => t.stop()));
+    streams = streams.filter(s => !s.getVideoTracks().length);
+    camS.textContent = "Asking for the camera… (allow it on the car's pop-up)";
+    let s;
+    try { s = await md.getUserMedia({ video: hd ? { width: { ideal: 1920 }, height: { ideal: 1080 } } : true }); }
+    catch (e) { camS.textContent = "Not allowed: " + (e.name || "") + " " + (e.message || "") + (carData && carData.driving ? " (the car is in Drive)" : ""); return; }
+    streams.push(s); video.srcObject = s; video.style.display = ""; video.play().catch(() => {});
+    const t = s.getVideoTracks()[0], st = t.getSettings ? t.getSettings() : {}, cap = t.getCapabilities ? t.getCapabilities() : {};
+    camS.textContent = "Camera on" + (hd ? " (asked for full HD)." : ".");
+    const rows = [line("Device", t.label || "(no name)"),
+      line("Picture", (st.width || video.videoWidth || "?") + " × " + (st.height || video.videoHeight || "?")),
+      line("Frame rate", st.frameRate ? Math.round(st.frameRate) + " fps" : "—"),
+      line("Facing", st.facingMode || "—"),
+      line("Max size", cap.width ? fmt(cap.width) + " × " + fmt(cap.height) : "—"),
+      line("Frame rates", cap.frameRate ? fmt(cap.frameRate) : "—"),
+      line("Car at the time", carState())];
+    camInfo.replaceChildren(...rows);
+    video.onloadedmetadata = () => { if (!st.width) rows[1].lastChild.textContent = video.videoWidth + " × " + video.videoHeight; };
+    t.onended = () => { camS.textContent = "The camera was switched off by the car" + (carData && carData.driving ? " (in Drive)." : "."); };
+    listDevices();
+  };
+  const listDevices = async () => {
+    if (!md || !md.enumerateDevices) return;
+    try {
+      const ds = await md.enumerateDevices();
+      const kinds = { videoinput: "Camera", audioinput: "Microphone", audiooutput: "Speaker" };
+      devList.replaceChildren(el("div", "nav-dest mt-sub", "Devices the browser can see (" + ds.length + ")"),
+        ...(ds.length ? ds.map((d, i) => line(kinds[d.kind] || d.kind, d.label || "(name hidden until allowed) #" + (i + 1))) : [el("div", "s", "None")]));
+    } catch (e) { devList.replaceChildren(el("div", "s", "Couldn't list devices: " + e.message)); }
+  };
+  camBtns.append(btn("▶ Start camera", "btn primary", () => startCam(false)),
+    btn("Try full HD", "btn", () => startCam(true)),
+    btn("■ Stop", "btn", () => { streams.filter(s => s.getVideoTracks().length).forEach(s => s.getTracks().forEach(t => t.stop()));
+      video.srcObject = null; video.style.display = "none"; camS.textContent = "Camera off."; }));
+  cam.append(camS, video, camBtns, camInfo, devList);
+  listDevices();
+
+  box.replaceChildren(head, info, mic, cam);
+  sh.appendChild(box); document.body.appendChild(sh);
+}
 
 /* ---------- Layouts: Classic (one panel + bottom bar) or Deck (side rail + live dock) ---------- */
 let layoutId = store.get("layout") === "deck" ? "deck" : "classic";
