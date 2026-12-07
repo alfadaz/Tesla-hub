@@ -415,7 +415,7 @@
 
   /* ---------- Compact layout (narrow browser, e.g. while driving): one panel + switcher ---------- */
   .switcher { display: none; }
-  @media (max-width: 1300px) {
+  @media all {   /* the one-panel layout with the switcher at the bottom, at every screen size */
     body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: 100vh; overflow: hidden; padding: 14px; gap: 12px; }
     body.show-wa .spotify, body.show-car .spotify, body.show-radio .spotify, body.show-maps .spotify, body:not(.show-wa):not(.show-car):not(.show-radio):not(.show-maps) .left { display: none; }
     .maps { flex: 1; min-height: 0; overflow-y: auto; }
@@ -489,7 +489,7 @@
   .seg button { border: none !important; background: none; border-radius: 9px; font-weight: 500; }
   .seg button.active { background: var(--sel); color: var(--sel-text); }
   .theme-btn { flex: 0 0 auto !important; min-width: 64px; color: var(--text) !important; font-size: 26px !important; }
-  @media (max-width: 1300px) {
+  @media all {
     .switcher { background: var(--panel); padding: 6px; border-radius: 14px; gap: 6px !important; box-shadow: var(--shadow); }
     .switcher button { border: none !important; background: none !important; border-radius: 10px !important; font-weight: 500 !important; height: 68px !important; }
     .switcher button.active { background: var(--sel) !important; color: var(--sel-text) !important; }
