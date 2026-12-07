@@ -375,6 +375,9 @@
   .rtab.active { background: var(--panel2); color: var(--text); }
   .radio-list .rowi .star { width: 52px; height: 52px; border-radius: 50%; border: none; background: var(--panel2); font-size: 24px; color: #ffbc38; cursor: pointer; flex-shrink: 0; }
   .radio-list .rowi.playing .t { color: var(--accent); }
+  .grip { width: 44px; height: 56px; flex-shrink: 0; margin: -8px 0 -8px -8px; border: none; background: none; color: var(--muted); cursor: grab; touch-action: none; display: grid; place-items: center; }
+  .rowi.dragging { background: var(--panel2); box-shadow: 0 8px 24px rgba(0,0,0,.35); transform: scale(1.02); position: relative; z-index: 2; }
+  .list.sorting .rowi:not(.dragging) { opacity: .75; }
   .radio > *, #mapsBody > *, .maps > * { flex-shrink: 0; }
   /* Spotify: cover, song and controls on one row (song title wraps up to 3 lines) */
   #player > .now { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 20px; flex-shrink: 0; }
@@ -1010,7 +1013,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.07-20";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.07-21";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -3026,6 +3029,7 @@ const fmtListen = secs => secs >= 3600 ? Math.floor(secs / 3600) + "h " + Math.r
 
 function radioRow(st, sub) {
   const r = el("div", "rowi" + (radioSt && radioSt.id === st.id ? " playing" : ""));
+  r.dataset.id = st.id;
   r.appendChild(radioLogo(st, "rlogo"));
   const tx = el("div", "txt");
   tx.append(el("div", "t", st.name), el("div", "s", sub != null ? sub : [st.tags, st.bitrate ? st.bitrate + " kbps" : ""].filter(Boolean).join(" · ")));
@@ -3036,18 +3040,65 @@ function radioRow(st, sub) {
   r.onclick = () => radioPlay(st);
   return r;
 }
+// Drag to reorder (works with touch): each row gets a grip on the left; drag it up or down
+const GRIP_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>';
+function makeSortable(list, onDone) {
+  [...list.children].forEach(row => {
+    const g = el("button", "grip"); g.innerHTML = GRIP_SVG; g.setAttribute("aria-label", "Drag to reorder");
+    g.onclick = e => e.stopPropagation();
+    g.addEventListener("pointerdown", e => {
+      e.preventDefault(); e.stopPropagation();
+      const scroller = list.closest(".radio") || document.scrollingElement;
+      row.classList.add("dragging"); list.classList.add("sorting");
+      const move = ev => {
+        const y = ev.clientY;
+        // Scroll the panel when dragging near its top or bottom edge
+        const sr = scroller.getBoundingClientRect();
+        if (y < sr.top + 70) scroller.scrollTop -= 14; else if (y > sr.bottom - 70) scroller.scrollTop += 14;
+        for (const other of list.children) {
+          if (other === row) continue;
+          const r = other.getBoundingClientRect();
+          if (y > r.top && y < r.bottom) {
+            if (y < r.top + r.height / 2) list.insertBefore(row, other); else list.insertBefore(row, other.nextSibling);
+            break;
+          }
+        }
+      };
+      const up = () => {
+        window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up);
+        row.classList.remove("dragging"); list.classList.remove("sorting");
+        onDone([...list.children].map(x => x.dataset.id));
+      };
+      // Listen on the window: moving the row in the page would otherwise drop the drag
+      window.addEventListener("pointermove", move); window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+    });
+    row.insertBefore(g, row.firstChild);
+  });
+}
 async function radioShowTab(tab, quiet) {
   radioTab = tab;
   document.querySelectorAll(".rtab").forEach(b => b.classList.toggle("active", b.dataset.rtab === tab));
   const box = $("radioList"), msg = t => el("div", "msg", t);
   if (tab === "fav") {
     const l = el("div", "list"); radioFavs.forEach(s => l.appendChild(radioRow(s)));
-    box.replaceChildren(radioFavs.length ? l : msg("No favourites yet. Find a station under Popular UK or Search and tap ☆."));
+    if (radioFavs.length > 1) makeSortable(l, ids => {
+      radioFavs = ids.map(id => radioFavs.find(s => s.id === id)).filter(Boolean); saveRadio();
+    });
+    const hint = msg("Drag the dots on the left of a station to change the order."); hint.style.fontSize = "14px";
+    box.replaceChildren(...(radioFavs.length ? (radioFavs.length > 1 ? [hint, l] : [l]) : [msg("No favourites yet. Find a station under Popular UK or Search and tap ☆.")]));
   } else if (tab === "top") {
-    const top = Object.values(radioStats).filter(x => x.st).sort((a, b) => (b.secs || 0) - (a.secs || 0) || b.plays - a.plays).slice(0, 25);
+    let top = Object.values(radioStats).filter(x => x.st).sort((a, b) => (b.secs || 0) - (a.secs || 0) || b.plays - a.plays).slice(0, 25);
+    // Your own order, if you've dragged them; stations not in it yet follow in listening order
+    const order = waLoad("radio_top_order", []);
+    if (order.length) top = [...order.map(id => top.find(x => x.st.id === id)).filter(Boolean), ...top.filter(x => !order.includes(x.st.id))];
     const l = el("div", "list");
     top.forEach(x => l.appendChild(radioRow(x.st, x.plays + (x.plays === 1 ? " play" : " plays") + " · " + fmtListen(x.secs || 0) + " listened")));
-    box.replaceChildren(top.length ? l : msg("Your most-listened stations will appear here once you've played some."));
+    if (top.length > 1) makeSortable(l, ids => { store.set("radio_top_order", JSON.stringify(ids)); radioShowTab("top", true); });
+    const bar = el("div", "row"); bar.style.alignItems = "center"; bar.style.justifyContent = "space-between";
+    const hint = msg(order.length ? "In your order. Drag the dots on the left to change it." : "Most listened first. Drag the dots on the left to put them in your own order."); hint.style.fontSize = "14px";
+    bar.appendChild(hint);
+    if (order.length) bar.appendChild(btn("Most listened first", "btn", () => { store.del("radio_top_order"); radioShowTab("top", true); }));
+    box.replaceChildren(...(top.length ? (top.length > 1 ? [bar, l] : [l]) : [msg("Your most-listened stations will appear here once you've played some.")]));
   } else if (tab === "popular") {
     if (!radioPopular) {
       if (!quiet) box.replaceChildren(msg("Loading UK stations…"));
