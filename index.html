@@ -533,6 +533,11 @@
     font: inherit; font-size: 24px; cursor: pointer; box-shadow: 0 1px 0 rgba(0,0,0,.25); touch-action: manipulation; }
   .kb-key:active { background: var(--sel); }
   .kb-key svg { display: block; margin: auto; }
+  .kb.short .kb-key { height: 48px; font-size: 21px; }
+  .kb.short { gap: 5px; padding: 6px; } .kb.short .kb-row { gap: 5px; }
+  body.kb-sp .spotify .sp-head, body.kb-sp #player > .now, body.kb-sp #player > .seek, body.kb-sp #volRow, body.kb-sp #tabs { display: none !important; }
+  body.kb-sp #player { padding-top: calc(var(--kbh, 300px) + 2px); }
+  @media (max-width: 700px) { .kb.short .kb-key { height: 44px; font-size: 18px; } .kb .kb-key.kb-wide, .kb .kb-key.kb-go { font-size: 13px; } .kb .kb-key svg { width: 22px; height: 22px; } }
   .kb-key.kb-wide { flex: 1.5 1 0; font-size: 18px; background: var(--sel); color: var(--sel-text); }
   .kb-key.on { background: var(--accent); color: #fff; }
   .kb-key.kb-space { flex: 5 1 0; font-size: 17px; color: var(--muted); }
@@ -806,7 +811,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.07-15";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.07-16";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -909,8 +914,13 @@ function kbDraw() {
 function kbPlace() {
   if (!kb.el || !kb.input || !kb.input.isConnected) return kbClose();
   const ir = kb.input.getBoundingClientRect(), pane = kb.input.closest(".spotify, .maps, .radio, .wa, .car") || document.body;
+  kb.el.classList.toggle("short", innerHeight < 950);
+  // Spotify: tuck the player away while typing, and put the keyboard at the top with the search box and results below it
+  const sp = pane.classList.contains("spotify");
+  document.body.classList.toggle("kb-sp", sp);
   const pr = pane.getBoundingClientRect(), H = kb.el.offsetHeight;
   kb.el.style.left = Math.max(6, pr.left) + "px"; kb.el.style.width = Math.min(pr.width, innerWidth - 12) + "px";
+  if (sp) { document.body.style.setProperty("--kbh", H + "px"); kb.el.style.top = (pr.top + 8) + "px"; return; }
   // Above the search box if there's room (so the results below stay visible), otherwise just below it
   const top = ir.top - H - 8 >= 6 ? ir.top - H - 8 : Math.min(ir.bottom + 8, innerHeight - H - 6);
   kb.el.style.top = top + "px";
@@ -923,10 +933,11 @@ function kbOpen(input, onEnter) {
 }
 function kbClose() {
   if (kb.el) kb.el.classList.add("hidden");
+  document.body.classList.remove("kb-sp");
   if (kb.input) kb.input.classList.remove("kb-on");
   kb.input = null;
 }
-document.addEventListener("pointerdown", e => { if (kb.input && !kb.el.contains(e.target) && e.target !== kb.input) kbClose(); }, true);
+document.addEventListener("pointerdown", e => { if (kb.input && !kb.el.contains(e.target) && e.target !== kb.input && !e.target.closest(".sp-types")) kbClose(); }, true);
 window.addEventListener("resize", () => kb.input && kbPlace());
 
 /* ---------- Spotify auth (PKCE) ---------- */
