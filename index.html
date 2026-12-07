@@ -665,6 +665,38 @@
   .theme-tile .sw { height: 64px; display: flex; align-items: flex-end; gap: 5px; padding: 8px; }
   .theme-tile .sw i { flex: 1; height: 14px; border-radius: 3px; }
   .theme-tile .nm { padding: 8px 10px; font-size: 15px; font-weight: 600; background: var(--panel2); }
+  /* --- Sunset: Miami-style sunset (pink, orange, teal; bold italic headings) --- */
+  body.th-sunset { --bg: #1a0b2e; --panel: rgba(24,10,44,.66); --panel2: rgba(255,61,127,.12); --text: #fff4f8; --muted: #d7a9c8; --line: rgba(255,61,127,.35);
+    --accent: #ff3d7f; --on-accent: #fff; --sel: rgba(255,61,127,.28); --sel-text: #fff; --chatbg: rgba(14,6,28,.8); --me: rgba(255,61,127,.28);
+    --toast: #3a1250; --fab: rgba(24,10,44,.9); --tint: rgba(255,154,60,.1); font-family: "Barlow Condensed", "Segoe UI", Roboto, Arial, "Noto Color Emoji", sans-serif; letter-spacing: .3px; background: transparent; }
+  body.th-sunset::before { content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
+    background: linear-gradient(180deg, #2a0e4a 0%, #6b1d6e 34%, #d6336c 58%, #ff8a3d 78%, #ffc15e 100%); }
+  body.th-sunset::after { content: ""; position: fixed; left: 50%; bottom: -24vh; width: 80vh; height: 80vh; transform: translateX(-50%); border-radius: 50%; z-index: -1; pointer-events: none;
+    background: repeating-linear-gradient(180deg, #ffd36e 0 22px, transparent 22px 30px), linear-gradient(#ffe08a, #ff6a3d); -webkit-mask: linear-gradient(#000 40%, transparent 100%); mask: linear-gradient(#000 40%, transparent 100%); opacity: .8; }
+  body.th-sunset .spotify, body.th-sunset .wa, body.th-sunset .car, body.th-sunset .radio, body.th-sunset .maps, body.th-sunset .sheet-box {
+    border: 2px solid rgba(255,61,127,.7) !important; border-radius: 18px !important; box-shadow: 0 10px 40px rgba(20,0,40,.45), 0 0 0 1px rgba(45,226,230,.25) inset !important; }
+  body.th-sunset h2, body.th-sunset h3, body.th-sunset .title, body.th-sunset .switcher button, body.th-sunset .nav-dist, body.th-sunset .nav-eta b, body.th-sunset .nav-dest {
+    font-family: Anton, "Barlow Condensed", Impact, sans-serif; font-weight: 400; font-style: italic; letter-spacing: 1px; }
+  body.th-sunset .sp-head h2, body.th-sunset .wa-head h2 { text-transform: uppercase; color: #fff; text-shadow: 3px 3px 0 #ff3d7f; }
+  body.th-sunset .title { text-transform: uppercase; color: #fff; text-shadow: 3px 3px 0 rgba(255,61,127,.85); }
+  body.th-sunset .artist { color: #2de2e6; text-transform: uppercase; letter-spacing: 2px; }
+  body.th-sunset .btn, body.th-sunset .tab, body.th-sunset .rtab, body.th-sunset .chipb, body.th-sunset .preset, body.th-sunset .set-opt { font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
+  body.th-sunset .btn.primary, body.th-sunset .kb-key.kb-go { background: linear-gradient(90deg, #ff3d7f, #ff8a3d) !important; color: #fff !important; border: none !important; }
+  body.th-sunset .btn:not(.primary):not(.on):not(.warn) { border: 1px solid rgba(45,226,230,.55) !important; color: #c9fbfc !important; background: rgba(45,226,230,.08) !important; }
+  body.th-sunset .btn.on, body.th-sunset .tab.active, body.th-sunset .rtab.active, body.th-sunset .chipb.active, body.th-sunset .set-opt.active { background: linear-gradient(90deg, #ff3d7f, #ff8a3d) !important; color: #fff !important; border-color: transparent !important; }
+  body.th-sunset .cbtn { background: rgba(45,226,230,.1); border: 1px solid rgba(45,226,230,.5); color: #c9fbfc; }
+  body.th-sunset .cbtn.main { background: linear-gradient(135deg, #ff3d7f, #ff8a3d); color: #fff; border: none; box-shadow: 0 6px 24px rgba(255,61,127,.5); }
+  body.th-sunset #player > .now .art { border-radius: 14px; box-shadow: 6px 6px 0 #2de2e6; }
+  body.th-sunset .bar { height: 6px; } body.th-sunset .bar > div { background: linear-gradient(90deg, #2de2e6, #ff3d7f, #ff8a3d); }
+  body.th-sunset .switcher { background: rgba(24,10,44,.85) !important; border: 2px solid rgba(255,61,127,.6); }
+  body.th-sunset .switcher button { text-transform: uppercase; color: #d7a9c8 !important; font-size: 22px !important; }
+  body.th-sunset .switcher button.active { background: linear-gradient(90deg, #ff3d7f, #ff8a3d) !important; color: #fff !important; }
+  body.th-sunset .nav-top { border: 2px solid #ff3d7f; background: rgba(24,10,44,.92) !important; }
+  body.th-sunset .nav-arrow-big { color: #2de2e6; }
+  body.th-sunset .kb { background: rgba(24,10,44,.95); border: 2px solid #ff3d7f; } body.th-sunset .kb-key { background: rgba(255,255,255,.08); color: #fff; box-shadow: none; }
+  body.th-sunset .kb-key.kb-wide { background: rgba(45,226,230,.16); color: #c9fbfc; }
+  @media (max-width: 700px) { body.th-sunset .switcher button { font-size: 13px !important; } }
+  .theme-tile .sw.sunset { background: linear-gradient(180deg, #2a0e4a, #d6336c 60%, #ff8a3d) !important; }
 </style>
 </head>
 <body>
@@ -932,7 +964,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.07-18";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.07-19";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -3972,6 +4004,7 @@ const LOOKS = [
   { id: "ambient", name: "Ambient", font: "Saira:wght@300;400;600;700", sw: ["#100d0b", "#241d18", "#f59e0b", "#f3e6d3"] },
   { id: "neon", name: "Neon", font: "Audiowide&family=Exo+2:wght@400;600;700", sw: ["#0b0720", "#24124a", "#ec4899", "#67e8f9"] },
   { id: "glass", name: "Glass", font: "Manrope:wght@400;500;700;800", sw: ["#e8618c", "#3b82f6", "#14b8a6", "#ffffff"] },
+  { id: "sunset", name: "Sunset", font: "Anton&family=Barlow+Condensed:wght@500;600;700", sw: ["#2a0e4a", "#ff3d7f", "#ff8a3d", "#2de2e6"] },
 ];
 let lookId = LOOKS.some(l => l.id === store.get("look")) ? store.get("look") : "tesla";
 function loadLookFont(l) {
@@ -4017,7 +4050,7 @@ function openSettings() {
     const tg = el("div", "theme-grid");
     LOOKS.forEach(l => {
       const t = el("button", "theme-tile" + (l.id === lookId ? " active" : ""));
-      const sw = el("div", "sw"); sw.style.background = l.sw[0];
+      const sw = el("div", "sw" + (l.id === "sunset" ? " sunset" : "")); sw.style.background = l.sw[0];
       l.sw.slice(1).forEach(c => { const i = el("i"); i.style.background = c; sw.appendChild(i); });
       t.append(sw, el("div", "nm", (l.id === lookId ? "✓ " : "") + l.name));
       t.onclick = () => { setLook(l.id); draw(); };
