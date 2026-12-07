@@ -487,6 +487,44 @@ function speakOnce(text) {
   });
 }
 
+/* ---------- Radio relay: lets the hub play http-only stations over its secure connection ---------- */
+const dns = require('dns').promises;
+const net = require('net');
+const httpsMod = require('https');
+function isPrivateAddr(ip) {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  const l = ip.toLowerCase();
+  if (l.startsWith('::ffff:')) return isPrivateAddr(l.slice(7));
+  return l === '::1' || l === '::' || l.startsWith('fc') || l.startsWith('fd') || l.startsWith('fe80');
+}
+async function relayRadio(target, req, res, hops = 0) {
+  let u;
+  try { u = new URL(target); } catch { throw httpError(400, 'Bad station address'); }
+  if (!/^https?:$/.test(u.protocol)) throw httpError(400, 'Bad station address');
+  if (hops > 5) throw httpError(502, 'The station redirected too many times');
+  const { address } = await dns.lookup(u.hostname).catch(() => { throw httpError(502, "Couldn't find the station's server"); });
+  if (isPrivateAddr(address) && process.env.CARHUB_TEST_ALLOW_LOCAL !== '1') throw httpError(403, 'That address is not allowed');
+  const mod = u.protocol === 'https:' ? httpsMod : http;
+  await new Promise((resolve, reject) => {
+    const up = mod.get(u, { headers: { 'User-Agent': 'CarHubBridge/1.0', 'Icy-MetaData': '0', Accept: '*/*' }, timeout: 15000 }, ur => {
+      if ([301, 302, 303, 307, 308].includes(ur.statusCode) && ur.headers.location) {
+        ur.resume();
+        return relayRadio(new URL(ur.headers.location, u).toString(), req, res, hops + 1).then(resolve, reject);
+      }
+      if (ur.statusCode !== 200) { ur.resume(); return reject(httpError(502, 'The station is not answering (' + ur.statusCode + ')')); }
+      res.writeHead(200, { 'Content-Type': ur.headers['content-type'] || 'audio/mpeg', 'Cache-Control': 'no-store' });
+      ur.pipe(res);
+      const stop = () => { try { up.destroy(); } catch {} resolve(); };
+      req.on('close', stop); ur.on('end', stop); ur.on('error', stop);
+    });
+    up.on('timeout', () => up.destroy(new Error('timeout')));
+    up.on('error', e => { if (!res.headersSent) reject(httpError(502, "Couldn't connect to the station")); else resolve(); });
+  });
+}
+
 /* ---------- HTTP ---------- */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function send(res, status, data, type = 'application/json') {
@@ -540,6 +578,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/pair') return send(res, 200, await pairPage(), 'text/html');
     if (url.pathname === '/api/status') return send(res, 200, { state, me });
     if (await tesla.handle(req, res, url)) return;
+    if (url.pathname === '/api/radio' && req.method === 'GET') { await relayRadio(url.searchParams.get('u') || '', req, res); return; }
     if (url.pathname === '/api/events' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
       res.write('retry: 3000\n\nevent: hello\ndata: {"state":"' + state + '"}\n\n');

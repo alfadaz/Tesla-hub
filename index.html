@@ -258,8 +258,24 @@
   .speakbar .btn { padding: 12px 20px; flex-shrink: 0; }
 
   /* Car panel */
-  body.show-car #wa { display: none; }
+  body.show-car #wa, body.show-radio #wa { display: none; }
   body:not(.show-car) #car { display: none; }
+  body:not(.show-radio) #radio { display: none; }
+  .radio { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  .radio-now { display: flex; align-items: center; gap: 14px; background: var(--panel2); border-radius: 16px; padding: 12px; }
+  .rn-logo, .rlogo { width: 64px; height: 64px; border-radius: 12px; background: #2a2f38; flex-shrink: 0; display: grid; place-items: center;
+    font-size: 30px; overflow: hidden; }
+  .rn-logo img, .rlogo img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+  .rlogo { width: 52px; height: 52px; font-size: 24px; }
+  .radio-now .txt { flex: 1; min-width: 0; }
+  .radio-now .t { font-size: 20px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .radio-now .s { font-size: 15px; color: var(--muted); margin-top: 2px; }
+  .radio-now .cbtn.main { width: 72px; height: 72px; font-size: 28px; }
+  .rtabs { display: flex; gap: 6px; overflow-x: auto; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+  .rtab { background: none; border: none; color: var(--muted); font-size: 18px; font-weight: 600; padding: 12px 16px; border-radius: 12px; cursor: pointer; white-space: nowrap; }
+  .rtab.active { background: var(--panel2); color: var(--text); }
+  .radio-list .rowi .star { width: 52px; height: 52px; border-radius: 50%; border: none; background: var(--panel2); font-size: 24px; color: #ffbc38; cursor: pointer; flex-shrink: 0; }
+  .radio-list .rowi.playing .t { color: var(--accent); }
   .seg { display: flex; gap: 10px; }
   .seg button { flex: 1; height: 56px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel); color: var(--muted);
     font-size: 19px; font-weight: 700; cursor: pointer; }
@@ -295,7 +311,8 @@
   .switcher { display: none; }
   @media (max-width: 1300px) {
     body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; height: 100vh; overflow: hidden; padding: 14px; gap: 12px; }
-    body.show-wa .spotify, body.show-car .spotify, body:not(.show-wa):not(.show-car) .left { display: none; }
+    body.show-wa .spotify, body.show-car .spotify, body.show-radio .spotify, body:not(.show-wa):not(.show-car):not(.show-radio) .left { display: none; }
+    .radio { flex: 1; min-height: 0; overflow-y: auto; }
     .seg { display: none !important; }
     .car { flex: 1; min-height: 0; overflow-y: auto; }
     .clockbox, .tiles { display: none; }
@@ -325,6 +342,7 @@
   <div class="seg" id="seg">
     <button data-pane="wa">💬 WhatsApp</button>
     <button data-pane="car">🚗 Car</button>
+    <button data-pane="radio">📻 Radio</button>
   </div>
 
   <div class="wa" id="wa">
@@ -404,6 +422,27 @@
     </div>
     <div id="carBody" style="display:flex;flex-direction:column;gap:14px"></div>
   </div>
+
+  <div class="radio" id="radio">
+    <div class="wa-head">
+      <h2><span class="dot off" id="radioDot"></span> Radio</h2>
+    </div>
+    <div class="radio-now hidden" id="radioNow">
+      <div class="rn-logo" id="rnLogo">📻</div>
+      <div class="txt"><div class="t" id="rnName"></div><div class="s" id="rnInfo"></div></div>
+      <button class="star iconbtn" id="rnFav" aria-label="Favourite">☆</button>
+      <button class="cbtn main" id="rnPlay" aria-label="Play or pause">⏸</button>
+      <button class="iconbtn" id="rnStop" aria-label="Stop">■</button>
+    </div>
+    <div class="vol hidden" id="rnVolRow"><span>🔈</span><input type="range" id="rnVol" min="0" max="100" value="80"><span>🔊</span></div>
+    <div class="rtabs">
+      <button class="rtab active" data-rtab="fav">★ Favourites</button>
+      <button class="rtab" data-rtab="top">My top</button>
+      <button class="rtab" data-rtab="popular">Popular UK</button>
+      <button class="rtab" data-rtab="search">Search</button>
+    </div>
+    <div class="radio-list" id="radioList"></div>
+  </div>
 </section>
 
 <section class="spotify">
@@ -479,6 +518,7 @@
   <button data-pane="spotify">🎵 Spotify</button>
   <button data-pane="wa">💬 WhatsApp <span class="badge-n hidden" id="swUnread"></span></button>
   <button data-pane="car">🚗 Car</button>
+  <button data-pane="radio">📻 Radio</button>
   <button class="hidden" id="swListen" aria-label="Listen to new messages">🔊 <span id="swListenN"></span> new</button>
 </nav>
 
@@ -716,6 +756,7 @@ async function fetchAll(path, max = 200) {
 
 // Play something, targeting the last known device if nothing is active
 async function playOn(body) {
+  if (typeof radioStop === "function") radioStop();
   const dev = state?.device?.id || store.get("sp_last_device");
   const q = dev ? "?device_id=" + encodeURIComponent(dev) : "";
   await api("/me/player/play" + q, "PUT", body);
@@ -807,7 +848,7 @@ function seekBy(ms) {
   if (state) state.progress_ms = pos;
   act(() => api("/me/player/seek?position_ms=" + pos, "PUT"));
 }
-const doPlay = () => act(() => state?.is_playing ? api("/me/player/pause", "PUT") : playOn());
+const doPlay = () => act(() => state?.is_playing ? api("/me/player/pause", "PUT") : playOn());   // playOn stops the radio
 const doPrev = () => isEpisode() ? seekBy(-15000) : act(() => api("/me/player/previous", "POST"));
 const doNext = () => isEpisode() ? seekBy(30000) : act(() => api("/me/player/next", "POST"));
 function seekFromTap(box, e) {
@@ -1889,6 +1930,7 @@ async function speakText(text) {
 let duckMode = null;
 async function duckSpotify() {
   duckMode = null;
+  if (radioIsPlaying()) { duckMode = { radioVol: radioAudio.volume }; radioAudio.volume = radioAudio.volume * 0.2; return; }
   if (!state || !state.is_playing) return;
   const v = state.device ? state.device.volume_percent : null;
   if (canChangeVolume() && v > 20) {
@@ -1899,6 +1941,7 @@ async function duckSpotify() {
 async function unduckSpotify() {
   const m = duckMode; duckMode = null;
   if (!m) return;
+  if (m.radioVol != null) { radioAudio.volume = m.radioVol; return; }
   try {
     if (m.vol != null) await api("/me/player/volume?volume_percent=" + m.vol, "PUT");
     else if (m.paused) await playOn();
@@ -2135,10 +2178,12 @@ waRender(); waLoadChats(); setTimeout(waConnectEvents, 0);
 function setPane(p) {
   document.body.classList.toggle("show-wa", p === "wa");
   document.body.classList.toggle("show-car", p === "car");
+  document.body.classList.toggle("show-radio", p === "radio");
   document.querySelectorAll(".switcher button[data-pane]").forEach(b => b.classList.toggle("active", b.dataset.pane === p));
-  document.querySelectorAll(".seg button[data-pane]").forEach(b => b.classList.toggle("active", b.dataset.pane === (p === "car" ? "car" : "wa")));
+  document.querySelectorAll(".seg button[data-pane]").forEach(b => b.classList.toggle("active", b.dataset.pane === (p === "car" || p === "radio" ? p : "wa")));
   store.set("pane", p);
   if (p === "car") carLoad(false);
+  if (p === "radio") radioShowTab(radioTab);
 }
 document.querySelectorAll(".switcher button[data-pane], .seg button[data-pane]").forEach(b => b.onclick = () => {
   // Tapping WhatsApp again while a chat is open goes back to the list of chats
@@ -2339,7 +2384,213 @@ function carRender() {
   box.replaceChildren(...n);
 }
 
-setPane(["wa", "car"].includes(store.get("pane")) ? store.get("pane") : "spotify");
+/* ---------- Radio (UK stations from the free Radio Browser directory) ---------- */
+const RB_FALLBACK = ["de1", "nl1", "at1", "de2"].map(x => "https://" + x + ".api.radio-browser.info");
+let rbServers = null;
+async function rbFetch(path) {
+  if (!rbServers) {
+    try {
+      const r = await fetch("https://all.api.radio-browser.info/json/servers");
+      const names = [...new Set((await r.json()).map(x => x.name).filter(Boolean))];
+      rbServers = names.map(n => "https://" + n).sort(() => Math.random() - 0.5);
+      if (!rbServers.length) throw 0;
+    } catch { rbServers = [...RB_FALLBACK].sort(() => Math.random() - 0.5); }
+  }
+  for (const srv of rbServers) {
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch(srv + path, { signal: ctl.signal }); clearTimeout(t);
+      if (r.ok) return await r.json();
+    } catch {}
+  }
+  throw new Error("Couldn't reach the radio directory — check the connection");
+}
+const toStation = x => ({
+  id: x.stationuuid, name: String(x.name || "").trim() || "Station", url: x.url_resolved || x.url,
+  logo: x.favicon || "", tags: String(x.tags || "").split(",").filter(Boolean).slice(0, 3).join(", "),
+  bitrate: x.bitrate || 0, codec: x.codec || "", hls: x.hls === 1 || x.hls === true || /\.m3u8(\?|$)/i.test(x.url_resolved || x.url || ""),
+});
+const normName = n => n.toLowerCase().replace(/[^a-z0-9]/g, "");
+function dedupe(list) { const seen = new Set(); return list.filter(s => { const k = normName(s.name); if (seen.has(k)) return false; seen.add(k); return true; }); }
+
+let radioFavs = waLoad("radio_favs", []);
+let radioStats = waLoad("radio_stats", {});          // id → { st, plays, secs, last }
+let radioTab = "fav", radioPopular = null, radioSearchQ = "", radioSearchRes = null, radioErr = "";
+const saveRadio = () => { store.set("radio_favs", JSON.stringify(radioFavs)); store.set("radio_stats", JSON.stringify(radioStats)); };
+const isFav = id => radioFavs.some(s => s.id === id);
+function toggleFav(st) {
+  if (isFav(st.id)) radioFavs = radioFavs.filter(s => s.id !== st.id);
+  else radioFavs.push({ id: st.id, name: st.name, url: st.url, logo: st.logo, tags: st.tags, bitrate: st.bitrate, codec: st.codec, hls: st.hls });
+  saveRadio(); radioRenderNow(); radioShowTab(radioTab, true);
+  toast(isFav(st.id) ? "★ Added to favourites" : "Removed from favourites");
+}
+function radioLogo(st, cls) {
+  const box = el("div", cls, "📻");
+  if (st.logo && /^https?:/i.test(st.logo)) {
+    const i = el("img"); i.loading = "lazy"; i.referrerPolicy = "no-referrer";
+    i.src = st.logo.replace(/^http:/i, "https:");
+    i.onload = () => box.replaceChildren(i); i.onerror = () => {};
+  }
+  return box;
+}
+const fmtListen = secs => secs >= 3600 ? Math.floor(secs / 3600) + "h " + Math.round((secs % 3600) / 60) + "m" : Math.max(1, Math.round(secs / 60)) + " min";
+
+function radioRow(st, sub) {
+  const r = el("div", "rowi" + (radioSt && radioSt.id === st.id ? " playing" : ""));
+  r.appendChild(radioLogo(st, "rlogo"));
+  const tx = el("div", "txt");
+  tx.append(el("div", "t", st.name), el("div", "s", sub != null ? sub : [st.tags, st.bitrate ? st.bitrate + " kbps" : ""].filter(Boolean).join(" · ")));
+  r.appendChild(tx);
+  const star = el("button", "star", isFav(st.id) ? "★" : "☆"); star.setAttribute("aria-label", "Favourite");
+  star.onclick = e => { e.stopPropagation(); toggleFav(st); };
+  r.appendChild(star);
+  r.onclick = () => radioPlay(st);
+  return r;
+}
+async function radioShowTab(tab, quiet) {
+  radioTab = tab;
+  document.querySelectorAll(".rtab").forEach(b => b.classList.toggle("active", b.dataset.rtab === tab));
+  const box = $("radioList"), msg = t => el("div", "msg", t);
+  if (tab === "fav") {
+    const l = el("div", "list"); radioFavs.forEach(s => l.appendChild(radioRow(s)));
+    box.replaceChildren(radioFavs.length ? l : msg("No favourites yet. Find a station under Popular UK or Search and tap ☆."));
+  } else if (tab === "top") {
+    const top = Object.values(radioStats).filter(x => x.st).sort((a, b) => (b.secs || 0) - (a.secs || 0) || b.plays - a.plays).slice(0, 25);
+    const l = el("div", "list");
+    top.forEach(x => l.appendChild(radioRow(x.st, x.plays + (x.plays === 1 ? " play" : " plays") + " · " + fmtListen(x.secs || 0) + " listened")));
+    box.replaceChildren(top.length ? l : msg("Your most-listened stations will appear here once you've played some."));
+  } else if (tab === "popular") {
+    if (!radioPopular) {
+      if (!quiet) box.replaceChildren(msg("Loading UK stations…"));
+      try {
+        const raw = await rbFetch("/json/stations/search?countrycode=GB&order=clickcount&reverse=true&hidebroken=true&limit=200");
+        radioPopular = dedupe(raw.map(toStation).filter(s => s.url)).slice(0, 80);
+      } catch (e) { if (radioTab === "popular") box.replaceChildren(msg(e.message)); return; }
+    }
+    if (radioTab !== "popular") return;
+    const l = el("div", "list"); radioPopular.forEach(s => l.appendChild(radioRow(s)));
+    box.replaceChildren(l);
+  } else if (tab === "search") {
+    const inp = el("input"); inp.type = "search"; inp.placeholder = "Station name, e.g. Heart, Radio 2, Kiss"; inp.value = radioSearchQ;
+    inp.setAttribute("autocapitalize", "off");
+    const row = el("div", "search-row"); row.appendChild(inp);
+    if (waBridge) { const mic = el("button", "btn mic", "🎤"); mic.onclick = () => dictate(inp, mic, true); row.appendChild(mic); }
+    const res = el("div"); res.style.marginTop = "10px";
+    box.replaceChildren(row, res);
+    let timer = null;
+    const run = async () => {
+      const q = inp.value.trim(); radioSearchQ = q;
+      if (q.length < 2) { res.replaceChildren(); return; }
+      res.replaceChildren(msg("Searching…"));
+      try {
+        const qs = "&order=clickcount&reverse=true&hidebroken=true&limit=40";
+        let raw = await rbFetch("/json/stations/search?name=" + encodeURIComponent(q) + "&countrycode=GB" + qs);
+        if (!raw.length) raw = await rbFetch("/json/stations/search?name=" + encodeURIComponent(q) + qs);
+        if (inp.value.trim() !== q) return;
+        radioSearchRes = dedupe(raw.map(toStation).filter(s => s.url));
+        const l = el("div", "list"); radioSearchRes.forEach(s => l.appendChild(radioRow(s)));
+        res.replaceChildren(radioSearchRes.length ? l : msg("No stations found."));
+      } catch (e) { res.replaceChildren(msg(e.message)); }
+    };
+    inp.oninput = () => { clearTimeout(timer); timer = setTimeout(run, 450); };
+    if (radioSearchQ) run();
+    if (!quiet) inp.focus();
+  }
+}
+document.querySelectorAll(".rtab").forEach(b => b.onclick = () => radioShowTab(b.dataset.rtab));
+
+/* ----- Playing ----- */
+const radioAudio = new Audio();
+radioAudio.preload = "none";
+radioAudio.volume = Number(store.get("radio_vol") || 80) / 100;
+$("rnVol").value = Math.round(radioAudio.volume * 100);
+let radioSt = null, radioHls = null, radioCounted = false, radioState = "";
+const radioIsPlaying = () => !!radioSt && !radioAudio.paused;
+function loadHls() {
+  if (window.Hls) return Promise.resolve(window.Hls);
+  return new Promise((res, rej) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js";
+    sc.onload = () => window.Hls ? res(window.Hls) : rej(new Error("no hls"));
+    sc.onerror = () => rej(new Error("Couldn't load the stream player"));
+    document.head.appendChild(sc);
+  });
+}
+function radioDetach() {
+  if (radioHls) { try { radioHls.destroy(); } catch {} radioHls = null; }
+  radioAudio.pause(); radioAudio.removeAttribute("src");
+  try { radioAudio.load(); } catch {}
+}
+function radioStop() {
+  if (!radioSt) return;
+  radioDetach(); radioSt = null; radioState = "";
+  radioRenderNow(); if (radioTab !== "search") radioShowTab(radioTab, true);
+}
+async function radioPlay(st) {
+  radioDetach();
+  radioSt = st; radioCounted = false; radioState = "Connecting…";
+  radioRenderNow(); if (radioTab !== "search") radioShowTab(radioTab, true);
+  unlockAudio();
+  if (state && state.is_playing) api("/me/player/pause", "PUT").then(() => setTimeout(refresh, 500)).catch(() => {});
+  let src = st.url;
+  const insecure = /^http:\/\//i.test(src);
+  if (insecure) {
+    if (!waBridge) { toast("This station needs the PC bridge to play here"); radioSt = null; radioRenderNow(); return; }
+    src = waBridge.url + "/api/radio?key=" + encodeURIComponent(waBridge.key) + "&u=" + encodeURIComponent(st.url);
+  }
+  try {
+    if (st.hls && !insecure && !radioAudio.canPlayType("application/vnd.apple.mpegurl")) {
+      const Hls = await loadHls();
+      if (radioSt !== st) return;
+      radioHls = new Hls(); radioHls.loadSource(src); radioHls.attachMedia(radioAudio);
+    } else radioAudio.src = src;
+    await radioAudio.play();
+  } catch (e) {
+    if (radioSt !== st) return;
+    toast("Couldn't play " + st.name + (insecure ? " (check the PC is on)" : ""));
+    radioDetach(); radioSt = null; radioRenderNow(); return;
+  }
+  rbFetch("/json/url/" + encodeURIComponent(st.id)).catch(() => {});      // helps the directory rank popular stations
+}
+radioAudio.addEventListener("playing", () => {
+  radioState = "Live";
+  if (radioSt && !radioCounted) {
+    radioCounted = true;
+    const x = radioStats[radioSt.id] || { plays: 0, secs: 0 };
+    x.plays++; x.last = Date.now();
+    x.st = { id: radioSt.id, name: radioSt.name, url: radioSt.url, logo: radioSt.logo, tags: radioSt.tags, bitrate: radioSt.bitrate, codec: radioSt.codec, hls: radioSt.hls };
+    radioStats[radioSt.id] = x; saveRadio();
+  }
+  radioRenderNow();
+});
+radioAudio.addEventListener("waiting", () => { if (radioSt) { radioState = "Buffering…"; radioRenderNow(); } });
+radioAudio.addEventListener("pause", () => radioRenderNow());
+radioAudio.addEventListener("error", () => {
+  if (!radioSt || (!radioAudio.getAttribute("src") && !radioHls)) return;
+  if (radioAudio.error && radioAudio.error.code === 1) return;          // aborted on purpose (switching station)
+  toast(radioSt.name + " stopped playing"); radioDetach(); radioSt = null; radioRenderNow();
+});
+setInterval(() => {                                     // listening time for "My top"
+  if (radioIsPlaying() && radioState === "Live" && radioStats[radioSt.id]) { radioStats[radioSt.id].secs = (radioStats[radioSt.id].secs || 0) + 15; saveRadio(); }
+}, 15000);
+function radioRenderNow() {
+  const st = radioSt;
+  $("radioNow").classList.toggle("hidden", !st);
+  $("rnVolRow").classList.toggle("hidden", !st);
+  $("radioDot").classList.toggle("off", !radioIsPlaying());
+  if (!st) return;
+  $("rnLogo").replaceWith(Object.assign(radioLogo(st, "rn-logo"), { id: "rnLogo" }));
+  $("rnName").textContent = st.name;
+  $("rnInfo").textContent = (radioAudio.paused && radioState === "Live" ? "Paused" : radioState) + (st.bitrate ? " · " + st.bitrate + " kbps" : "");
+  $("rnPlay").textContent = radioAudio.paused ? "▶" : "⏸";
+  $("rnFav").textContent = isFav(st.id) ? "★" : "☆";
+}
+$("rnPlay").onclick = () => { if (!radioSt) return; if (radioAudio.paused) radioPlay(radioSt); else { radioAudio.pause(); radioRenderNow(); } };
+$("rnStop").onclick = () => radioStop();
+$("rnFav").onclick = () => { if (radioSt) toggleFav(radioSt); };
+$("rnVol").oninput = e => { radioAudio.volume = e.target.value / 100; store.set("radio_vol", e.target.value); };
+
+setPane(["wa", "car", "radio"].includes(store.get("pane")) ? store.get("pane") : "spotify");
 setTimeout(carLoadStatus, 500);
 
 /* ---------- Startup ---------- */
