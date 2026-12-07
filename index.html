@@ -287,8 +287,10 @@
   .nav-fab { width: 60px; height: 60px; border-radius: 50%; border: none; background: var(--fab); color: var(--text); font-size: 28px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
   .nav-fab.on { color: var(--accent); box-shadow: 0 0 0 3px var(--accent), 0 4px 14px rgba(0,0,0,.4); }
   .nav-fabs.left { right: auto; left: 12px; }
+  .nav-fab { display: grid; place-items: center; padding: 0; }
+  .nav-fab svg { display: block; color: var(--text); }
   .nav-close { display: none; position: absolute; top: 14px; right: 14px; z-index: 501; width: 68px; height: 68px; font-size: 30px; }
-  body.map-full .nav-close { display: block; }
+  body.map-full .nav-close { display: grid; }
   body.map-full .nav-fabs:not(.left) { top: 96px; }
   body.map-full .nav-map-wrap { position: fixed; inset: 0; z-index: 45; }
   body.map-full .nav-map, body.map-full.nav-on .nav-map { height: 100vh !important; min-height: 0; border-radius: 0; }
@@ -3543,10 +3545,13 @@ const navTrafBtn = btn("🚦", "nav-fab", () => {
 });
 function navRenderFabs() { navSatBtn.classList.toggle("on", navSat); navTrafBtn.classList.toggle("on", !!ttKey && navTraffic); }
 const navFabs = el("div", "nav-fabs"); navFabs.append(navZoomIn, navZoomOut, navFollowBtn);
-const navFullBtn = btn("⛶", "nav-fab", () => navFull(true));
+// Drawn icons (some car/PC fonts don't have the ⛶ and ✕ symbols, which left these buttons looking blank)
+const ICON_FULL = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+const ICON_CLOSE = '<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const navFullBtn = btn("", "nav-fab", () => navFull(true)); navFullBtn.innerHTML = ICON_FULL; navFullBtn.setAttribute("aria-label", "Full screen map");
 const navFabsL = el("div", "nav-fabs left"); navFabsL.append(navFullBtn, navSatBtn, navTrafBtn);
 // Full-screen map, with ✕ in the corner to go back
-const navCloseBtn = btn("✕", "nav-fab nav-close", () => navFull(false));
+const navCloseBtn = btn("", "nav-fab nav-close", () => navFull(false)); navCloseBtn.innerHTML = ICON_CLOSE; navCloseBtn.setAttribute("aria-label", "Close full screen");
 function navFull(on) {
   document.body.classList.toggle("map-full", on);
   if (navMap) setTimeout(() => { navMap.invalidateSize(); if (nav.active && nav.follow) navUpdateCar(); }, 50);
