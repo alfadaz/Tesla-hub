@@ -499,6 +499,13 @@
   .seg { background: var(--panel2); padding: 5px; border-radius: 12px; gap: 4px; }
   .seg button { border: none !important; background: none; border-radius: 9px; font-weight: 500; }
   .seg button.active { background: var(--sel); color: var(--sel-text); }
+  .set-seg { display: flex; background: var(--panel); border-radius: 10px; padding: 4px; gap: 4px; margin-top: 10px; }
+  .set-opt { flex: 1; border: none; background: none; color: var(--muted); font: inherit; font-size: 18px; padding: 12px; border-radius: 8px; cursor: pointer; }
+  .set-opt.active { background: var(--sel); color: var(--sel-text); font-weight: 600; }
+  #swSettings { position: relative; }
+  #swSettings svg { display: block; margin: auto; }
+  @media (max-width: 700px) { #swSettings svg { width: 22px; height: 22px; } .upd-dot { top: 6px; right: 4px; } }
+  .upd-dot { position: absolute; top: 10px; right: 10px; width: 12px; height: 12px; border-radius: 50%; background: #e82127; }
   .theme-btn { flex: 0 0 auto !important; min-width: 64px; color: var(--text) !important; font-size: 26px !important; }
   @media all {
     .switcher { background: var(--panel); padding: 6px; border-radius: 14px; gap: 6px !important; box-shadow: var(--shadow); }
@@ -548,7 +555,6 @@
     <button data-pane="car">🚗 Car</button>
     <button data-pane="radio">📻 Radio</button>
     <button data-pane="maps">🗺 Maps</button>
-    <button class="theme-btn" id="segTheme" aria-label="Day or night">◐</button>
   </div>
 
   <div class="wa" id="wa">
@@ -733,7 +739,7 @@
   <button data-pane="car">🚗 Car</button>
   <button data-pane="radio">📻 Radio</button>
   <button data-pane="maps">🗺 Maps</button>
-  <button class="theme-btn" id="swTheme" aria-label="Day or night">◐</button>
+  <button class="theme-btn" id="swSettings" aria-label="Settings"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="upd-dot hidden" id="updDot"></span></button>
   <button class="hidden" id="swListen" aria-label="Listen to new messages">🔊 <span id="swListenN"></span> new</button>
 </nav>
 
@@ -799,6 +805,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
+const APP_VERSION = "2026.12.07-13";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -3805,15 +3812,69 @@ function applyTheme() {
   const night = themeMode === "night" || (themeMode === "auto" && isNightNow());
   document.body.classList.toggle("day", !night);
   const icon = themeMode === "auto" ? "◐" : night ? "☾" : "☀";
-  ["swTheme", "segTheme"].forEach(id => { const b = $(id); if (b) b.textContent = icon; });
   if (navNight !== night) { navNight = night; navSetTiles(); }
 }
-function cycleTheme() {
-  themeMode = { auto: "day", day: "night", night: "auto" }[themeMode] || "auto";
-  store.set("theme", themeMode); applyTheme();
-  toast(themeMode === "auto" ? "◐ Auto — light by day, dark after sunset" : themeMode === "day" ? "☀ Light" : "☾ Dark");
+function setTheme(m) { themeMode = m; store.set("theme", m); applyTheme(); }
+
+/* ---------- ⚙ Settings: appearance, keyboard, version and updates ---------- */
+let latestVersion = null;
+async function checkForUpdate() {
+  try {
+    const r = await fetch(location.pathname + "?check=" + Date.now(), { cache: "no-store" });
+    const m = (await r.text()).match(/const APP_VERSION = "([^"]+)"/);
+    latestVersion = m ? m[1] : null;
+  } catch { latestVersion = null; }
+  $("updDot").classList.toggle("hidden", !(latestVersion && latestVersion !== APP_VERSION));
+  return latestVersion;
 }
-$("swTheme").onclick = $("segTheme").onclick = cycleTheme;
+function loadLatest() { location.replace(location.pathname + "?v=" + encodeURIComponent(latestVersion || Date.now())); }
+function openSettings() {
+  const sh = el("div", "sheet"), box = el("div", "sheet-box");
+  const close = () => sh.remove();
+  sh.onclick = e => { if (e.target === sh) close(); };
+  const draw = () => {
+    const n = [];
+    const head = el("div", "wa-head"); head.append(el("h3", null, "Settings"), btn("✕", "btn", close)); n.push(head);
+    // Appearance
+    const ap = el("div", "nav-card"); ap.appendChild(el("div", "nav-dest", "Appearance"));
+    const seg = el("div", "set-seg");
+    [["auto", "Auto"], ["day", "Light"], ["night", "Dark"]].forEach(([k, label]) =>
+      seg.appendChild(btn(label, "set-opt" + (themeMode === k ? " active" : ""), () => { setTheme(k); draw(); })));
+    ap.appendChild(seg);
+    ap.appendChild(el("div", "s", themeMode === "auto" ? "Auto: light by day, dark after sunset (like the car)." : themeMode === "day" ? "Always light." : "Always dark."));
+    n.push(ap);
+    // Keyboard
+    const kc = el("div", "nav-card"); kc.appendChild(el("div", "nav-dest", "Search keyboard"));
+    const kseg = el("div", "set-seg"), own = store.get("own_kb") !== "0";
+    [["1", "Hub keyboard"], ["0", "Car's keyboard"]].forEach(([k, label]) =>
+      kseg.appendChild(btn(label, "set-opt" + ((own ? "1" : "0") === k ? " active" : ""), () => { store.set("own_kb", k); toast("Keyboard changed — reloading"); setTimeout(() => location.reload(), 600); })));
+    kc.appendChild(kseg);
+    kc.appendChild(el("div", "s", "The hub keyboard appears above the search box so the results stay visible (touch screens only)."));
+    n.push(kc);
+    // Version + updates
+    const vc = el("div", "nav-card"); vc.appendChild(el("div", "nav-dest", "Version " + APP_VERSION));
+    const vs = el("div", "s"); vc.appendChild(vs);
+    const vr = el("div", "map-actions"); vr.style.marginTop = "10px"; vc.appendChild(vr);
+    const showV = () => {
+      vr.replaceChildren();
+      if (latestVersion && latestVersion !== APP_VERSION) {
+        vs.textContent = "An update is available: version " + latestVersion + ".";
+        vr.appendChild(btn("⬇ Update now", "btn primary", loadLatest));
+      } else {
+        vs.textContent = latestVersion ? "You're on the latest version." : "Couldn't check for updates.";
+        vr.appendChild(btn("↻ Check for updates", "btn", async () => { vs.textContent = "Checking…"; await checkForUpdate(); showV(); }));
+        vr.appendChild(btn("Reload", "btn", loadLatest));
+      }
+    };
+    vs.textContent = "Checking for updates…";
+    checkForUpdate().then(showV);
+    n.push(vc);
+    box.replaceChildren(...n);
+  };
+  draw(); sh.appendChild(box); document.body.appendChild(sh);
+}
+$("swSettings").onclick = openSettings;
+setTimeout(checkForUpdate, 5000); setInterval(checkForUpdate, 30 * 60000);
 applyTheme(); setInterval(applyTheme, 60000);
 
 setPane(["wa", "car", "radio", "maps"].includes(store.get("pane")) ? store.get("pane") : "spotify");
