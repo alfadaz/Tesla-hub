@@ -1024,7 +1024,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.07-24";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.07-25";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -3438,7 +3438,8 @@ function navApplyView() {
     if (full) navMapWrap.style.height = "";
     const W = navMapWrap.clientWidth, H = navMapWrap.clientHeight;
     const D = Math.ceil(Math.hypot(W, H) * (tilt ? 1.7 : 1.02));
-    navMapEl.style.width = D + "px"; navMapEl.style.height = D + "px";
+    // "important" so the full-screen map's own height rule can't squash the square (that left grey corners)
+    navMapEl.style.setProperty("width", D + "px", "important"); navMapEl.style.setProperty("height", D + "px", "important");
     navMapEl.style.left = Math.round((W - D) / 2) + "px"; navMapEl.style.top = Math.round((H - D) / 2) + "px";
     navMapEl.style.transform = (tilt ? "perspective(" + Math.round(D * 0.9) + "px) rotateX(52deg) " : "") + "rotate(" + (-nav.viewHeading) + "deg)";
     key = [W, H, D, tilt].join(",");
