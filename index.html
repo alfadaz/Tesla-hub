@@ -275,7 +275,7 @@
   body.show-maps #wa { display: none; }
   body:not(.show-maps) #maps { display: none; }
   .maps { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
-  .nav-map-wrap { position: relative; }
+  .nav-map-wrap { position: relative; isolation: isolate; z-index: 0; }
   .nav-map { width: 100%; height: 52vh; min-height: 260px; border-radius: 16px; background: var(--panel2); overflow: hidden; }
   .nav-map.night { background: #1a1a1a; }
   .nav-map.night .osm-base { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); }
@@ -307,6 +307,10 @@
   .nav-hw-btn .d { font-size: 15px; color: var(--muted); font-weight: 400; }
   .nav-hw-btn.unset { color: var(--muted); border-style: dashed; font-weight: 600; }
   .nav-role { font-size: 22px; }
+  .btn.nav-set { font-size: 22px; padding-left: 16px; padding-right: 16px; }
+  .chipb.quick { color: var(--text); font-weight: 600; }
+  .sheet .map-actions .btn { white-space: normal; min-width: 120px; }
+  @media (max-width: 700px) { .sheet { padding: 8px; } .sheet-box { width: 100%; padding: 14px; } }
   .nav-hw-btn.here { flex: 0 1 auto; font-size: 17px; font-weight: 600; }
   @media (max-width: 700px) { .nav-hw { flex-wrap: wrap; } .nav-hw-btn.here { flex: 1 1 100%; } }
   .nav-sum { font-size: 20px; margin-top: 6px; color: var(--accent); font-weight: 700; }
@@ -391,7 +395,7 @@
     body.show-wa .spotify, body.show-car .spotify, body.show-radio .spotify, body.show-maps .spotify, body:not(.show-wa):not(.show-car):not(.show-radio):not(.show-maps) .left { display: none; }
     .maps { flex: 1; min-height: 0; overflow-y: auto; }
     body.nav-on .nav-map { height: max(200px, calc(100vh - 340px)); }
-    .nav-map { height: max(200px, calc(100vh - 520px)); }
+    .nav-map { height: max(200px, calc(100vh - 330px)); }
     body.nav-on .maps { padding: 12px; gap: 10px; }
     .radio { flex: 1; min-height: 0; overflow-y: auto; }
     .seg { display: none !important; }
@@ -431,7 +435,7 @@
     .nav-bottom .btn { padding: 12px 10px; font-size: 15px; }
     .nav-eta b { font-size: 22px; }
     .nav-fab { width: 46px; height: 46px; font-size: 22px; }
-    .nav-map { height: max(220px, calc(100vh - 380px)); }
+    .nav-map { height: max(220px, calc(100vh - 330px)); }
     body.nav-on .nav-map { height: max(220px, calc(100vh - 300px)); }
     .speakbar { bottom: 80px; font-size: 15px; }
     .spotify { overflow-y: auto; min-height: 0; }
@@ -3228,6 +3232,58 @@ function navHereCard() {
   card.appendChild(acts);
   return card;
 }
+// Sat nav settings (a pop-up, so the page itself stays clear)
+function navSettings() {
+  const sh = el("div", "sheet"), box = el("div", "sheet-box");
+  const close = () => sh.remove();
+  sh.onclick = e => { if (e.target === sh) close(); };
+  const draw = () => {
+    const n = [];
+    const head = el("div", "wa-head"); head.append(el("h3", null, "⚙ Sat nav settings"), btn("✕", "btn", close)); n.push(head);
+    const row = el("div", "map-actions");
+    row.appendChild(btn(navVoice ? "🔊 Voice directions on" : "🔇 Voice directions off", "btn" + (navVoice ? " on" : ""), () => { navVoice = !navVoice; store.set("nav_voice", navVoice ? "1" : "0"); draw(); }));
+    row.appendChild(btn(navDuck ? "✓ Lower music for directions" : "Lower music for directions", "btn" + (navDuck ? " on" : ""), () => { navDuck = !navDuck; store.set("nav_duck", navDuck ? "1" : "0"); draw(); }));
+    n.push(row);
+    [["home", "🏠", "Home"], ["work", "💼", "Work"]].forEach(([role, ic, label]) => {
+      const pl = favRole(role), c = el("div", "nav-card");
+      c.appendChild(el("div", "nav-dest", ic + " " + label));
+      c.appendChild(el("div", "s", pl ? [pl.sub || pl.q].join("") : "Not set yet"));
+      const a = el("div", "map-actions"); a.style.marginTop = "10px";
+      a.appendChild(btn("🔍 Search for the address", "btn", () => {
+        close(); nav.setRole = role; nav.dest = null; nav.results = null; mapsRender();
+        toast("Search for your " + label.toLowerCase() + " address, then tap " + ic + " Set as " + label);
+        const si = document.querySelector(".maps-search input"); if (si) si.focus();
+      }));
+      a.appendChild(btn("📍 Use where I am now", "btn", () => { close(); nav.setRole = role; nav.dest = null; nav.results = null; navSaveHere(); }));
+      if (pl) a.appendChild(btn("Remove", "btn", () => { mapsPlaces = mapsPlaces.filter(p => p !== pl); mapsSave(); draw(); mapsRender(); }));
+      c.appendChild(a); n.push(c);
+    });
+    n.push(btn("📍 Save where I am as a favourite", "btn", () => { close(); nav.setRole = null; nav.dest = null; nav.results = null; navSaveHere(); }));
+    const favs = mapsPlaces.filter(p => !p.role);
+    if (favs.length) {
+      const sp = el("div", "nav-card"); sp.appendChild(el("div", "nav-dest", "★ Favourites"));
+      favs.forEach(p => {
+        const r2 = el("div", "edit-row");
+        const nm = el("input"); nm.type = "text"; nm.value = p.name; nm.style.flex = "1";
+        nm.onchange = () => { p.name = nm.value.trim() || p.name; mapsSave(); mapsRender(); };
+        const d = el("button", "del", "✕"); d.onclick = () => { mapsPlaces = mapsPlaces.filter(x => x !== p); mapsSave(); draw(); mapsRender(); };
+        r2.append(nm, d); sp.appendChild(r2);
+      });
+      sp.appendChild(el("div", "s", "Tap a name to rename it."));
+      n.push(sp);
+    }
+    if (mapsRecent.length) n.push(btn("🕘 Clear recent places", "btn", () => { mapsRecent = []; mapsSave(); draw(); mapsRender(); toast("Recent places cleared"); }));
+    if (!ttKey) {
+      const tk = el("div", "nav-card"); tk.appendChild(el("div", "nav-dest", "🚦 Live traffic"));
+      tk.appendChild(el("div", "s", "Add a free TomTom key (steps in the setup guide):"));
+      const kr = el("div", "search-row"), ki = el("input"); ki.type = "text"; ki.placeholder = "TomTom API key"; ki.setAttribute("autocapitalize", "off"); kr.style.marginTop = "8px";
+      kr.append(ki, btn("Save", "btn primary", () => { const k = ki.value.trim(); if (!k) return; ttKey = k; store.set("tomtom_key", k); navTraffic = true; store.set("nav_traffic", "1"); navSetTraffic(); navRenderFabs(); toast("🚦 Live traffic on"); draw(); }));
+      tk.appendChild(kr); n.push(tk);
+    }
+    box.replaceChildren(...n);
+  };
+  draw(); sh.appendChild(box); document.body.appendChild(sh);
+}
 const favRole = role => mapsPlaces.find(p => p.role === role);
 const favFrom = (d, name) => ({ name, q: d.q, lat: d.lat, lon: d.lon, sub: d.sub || "" });
 function navSetDest(d) {
@@ -3466,30 +3522,19 @@ function mapsRender() {
   row.appendChild(inp);
   if (waBridge) { const mic = el("button", "btn mic", "🎤"); mic.onclick = () => { viaMic = true; dictate(inp, mic, true); }; row.appendChild(mic); }
   row.appendChild(btn("Go", "btn primary", go));
+  row.appendChild(btn("⚙", "btn nav-set", navSettings));
   n.push(row);
+  // Quick places: Home and Work start straight away; then favourites and recent places
   if (!nav.results && !nav.dest) {
-    // Home and Work: one tap starts the sat nav
-    const hw = el("div", "nav-hw");
+    const chips = el("div", "map-chips");
     [["home", "🏠", "Home"], ["work", "💼", "Work"]].forEach(([role, ic, label]) => {
       const pl = favRole(role);
-      const b = btn("", "nav-hw-btn" + (pl ? "" : " unset"), () => {
-        if (pl) mapsShow(pl, true);
-        else { nav.setRole = role; toast("Search for the address, or tap 📍 Save where I am if you're there now"); mapsRender(); const si = document.querySelector(".maps-search input"); if (si) si.focus(); }
-      });
-      b.append(el("span", "ic", ic), el("span", "lb", pl ? label : "Set " + label.toLowerCase()));
-      if (pl && pl.lat != null && navHere()) b.appendChild(el("span", "d", fmtDist(geoDist(navHere(), pl))));
-      hw.appendChild(b);
+      if (pl) chips.appendChild(btn(ic + " " + label + (pl.lat != null && navHere() ? " · " + fmtDist(geoDist(navHere(), pl)) : ""), "chipb quick", () => mapsShow(pl, true)));
     });
-    const hb = btn("", "nav-hw-btn here", navSaveHere); hb.append(el("span", "ic", "📍"), el("span", "lb", "Save where I am"));
-    hw.appendChild(hb);
-    n.push(hw);
-    if (nav.here) n.push(navHereCard());
-  }
-  if (!nav.results && !nav.dest && (mapsPlaces.some(p => !p.role) || mapsRecent.length)) {
-    const chips = el("div", "map-chips");
     mapsPlaces.filter(p => !p.role).forEach(p => chips.appendChild(btn("★ " + p.name, "chipb", () => mapsShow(p))));
     mapsRecent.filter(r => !mapsPlaces.some(p => p.q === r.q)).slice(0, 6).forEach(r => chips.appendChild(btn("🕘 " + r.name, "chipb", () => mapsShow(r))));
-    n.push(chips);
+    if (chips.children.length) n.push(chips);
+    if (nav.here) n.push(navHereCard());
   }
   if (nav.busy) n.push(msg(nav.busy));
   if (nav.err) n.push(el("div", "msg err", nav.err));
@@ -3540,47 +3585,16 @@ function mapsRender() {
       n.push(nr); setTimeout(() => { ni.focus(); ni.select(); }, 0);
     }
     const rr = el("div", "map-actions");
-    [["home", "🏠", "Home"], ["work", "💼", "Work"]].forEach(([role, ic, label]) => {
+    if (nav.naming || nav.setRole) [["home", "🏠", "Home"], ["work", "💼", "Work"]].forEach(([role, ic, label]) => {
       const cur = favRole(role), isIt = cur && cur.q === nav.dest.q;
       rr.appendChild(btn(isIt ? "✓ This is " + label : ic + " Set as " + label, "btn" + (isIt ? " on" : nav.setRole === role ? " primary" : ""), () => {
         if (isIt) return;
         mapsPlaces = mapsPlaces.filter(p => p.role !== role);
         mapsPlaces.unshift({ ...favFrom(nav.dest, label), role });
-        nav.setRole = null; mapsSave(); toast(ic + " " + label + " set to " + nav.dest.name); mapsRender();
+        nav.setRole = null; nav.naming = false; mapsSave(); toast(ic + " " + label + " set to " + nav.dest.name); mapsRender();
       }));
     });
-    n.push(rr);
-  }
-  // Settings + saved places
-  if (!nav.dest && !nav.results) {
-    const opts = el("div", "map-actions");
-    opts.appendChild(btn(navVoice ? "🔊 Voice on" : "🔇 Voice off", "btn" + (navVoice ? " on" : ""), () => { navVoice = !navVoice; store.set("nav_voice", navVoice ? "1" : "0"); mapsRender(); }));
-    opts.appendChild(btn(navDuck ? "✓ Lower music for directions" : "Lower music for directions", "btn" + (navDuck ? " on" : ""), () => { navDuck = !navDuck; store.set("nav_duck", navDuck ? "1" : "0"); mapsRender(); }));
-    n.push(opts);
-    const tk = el("div", "car-card"); tk.appendChild(el("h4", null, "🚦 Live traffic"));
-    if (ttKey) {
-      tk.appendChild(el("div", "msg", "On. Routes avoid jams, arrival times allow for traffic, and the map shows traffic in green, orange and red (tap 🚦 to hide it)."));
-      if (!TOMTOM_KEY) tk.appendChild(btn("Remove key", "btn", () => { ttKey = ""; store.del("tomtom_key"); navSetTraffic(); navRenderFabs(); mapsRender(); }));
-    } else {
-      tk.appendChild(el("div", "msg", "Add a free TomTom key for live traffic (steps in the setup guide, \"Live traffic\"):"));
-      const kr = el("div", "search-row"), ki = el("input"); ki.type = "text"; ki.placeholder = "TomTom API key"; ki.setAttribute("autocapitalize", "off"); ki.setAttribute("autocorrect", "off");
-      kr.append(ki, btn("Save", "btn primary", () => { const k = ki.value.trim(); if (!k) return; ttKey = k; store.set("tomtom_key", k); navTraffic = true; store.set("nav_traffic", "1"); navSetTraffic(); navRenderFabs(); toast("🚦 Live traffic on"); mapsRender(); }));
-      tk.appendChild(kr);
-    }
-    n.push(tk);
-    if (mapsPlaces.length) {
-      const sp = el("div", "car-card"); sp.appendChild(el("h4", null, "Saved places"));
-      mapsPlaces.forEach((p, i) => {
-        const r2 = el("div", "edit-row");
-        if (p.role) r2.appendChild(el("span", "nav-role", p.role === "home" ? "🏠" : "💼"));
-        const nm = el("input"); nm.type = "text"; nm.value = p.name; nm.style.flex = "1";
-        nm.onchange = () => { mapsPlaces[i].name = nm.value.trim() || p.name; mapsSave(); mapsRender(); };
-        const d = el("button", "del", "✕"); d.onclick = () => { mapsPlaces.splice(i, 1); mapsSave(); mapsRender(); };
-        r2.append(nm, d); sp.appendChild(r2);
-      });
-      sp.appendChild(el("div", "msg", "Tap a name to rename it. To change Home or Work, go to the new place and tap Set as Home / Work."));
-      n.push(sp);
-    }
+    if (rr.children.length) n.push(rr);
   }
   $("mapsDot").classList.toggle("off", !navHere());
   box.replaceChildren(...n);
