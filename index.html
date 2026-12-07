@@ -297,6 +297,8 @@
   .nav-hw-btn .d { font-size: 15px; color: var(--muted); font-weight: 400; }
   .nav-hw-btn.unset { color: var(--muted); border-style: dashed; font-weight: 600; }
   .nav-role { font-size: 22px; }
+  .nav-hw-btn.here { flex: 0 1 auto; font-size: 17px; font-weight: 600; }
+  @media (max-width: 700px) { .nav-hw { flex-wrap: wrap; } .nav-hw-btn.here { flex: 1 1 100%; } }
   .nav-sum { font-size: 20px; margin-top: 6px; color: #7fb2ff; font-weight: 700; }
   .map-actions .nav-go { flex: 2; font-size: 22px; }
   .map-actions .btn, .map-actions .nav-btn { white-space: nowrap; }
@@ -3124,10 +3126,60 @@ async function navPlan() {
   if (!nav.active) navFitAll();
   mapsRender();
 }
+// Save where you are now (as Home, Work or a favourite)
+async function navReverse(lat, lon) {
+  try {
+    const j = await (await fetch("https://photon.komoot.io/reverse?lang=en&lat=" + lat + "&lon=" + lon)).json();
+    const pr = j.features && j.features[0] && j.features[0].properties;
+    if (pr) {
+      const street = [pr.housenumber, pr.street].filter(Boolean).join(" ");
+      return { name: street || pr.name || pr.city || "", sub: [street && pr.name !== street ? "" : pr.name, pr.city || pr.county, pr.postcode].filter(Boolean).filter(x => x !== street).join(", ") };
+    }
+  } catch {}
+  try {
+    const j = await (await fetch("https://api.postcodes.io/postcodes?lon=" + lon + "&lat=" + lat + "&limit=1")).json();
+    const r = j.result && j.result[0];
+    if (r) return { name: r.postcode, sub: [r.admin_ward, r.admin_district].filter(Boolean).join(", ") };
+  } catch {}
+  return { name: "", sub: "" };
+}
+async function navSaveHere() {
+  const h = navHere();
+  if (!h) { toast("Waiting for your location — allow location for this site, or connect the car"); navStartPosition(); return; }
+  nav.here = { lat: +h.lat.toFixed(6), lon: +h.lon.toFixed(6), acc: h.acc, name: "", sub: "Finding the address…" };
+  nav.here.q = nav.here.lat + "," + nav.here.lon;
+  mapsRender();
+  if (navMap) navMap.setView([h.lat, h.lon], 17);
+  const a = await navReverse(nav.here.lat, nav.here.lon);
+  if (!nav.here) return;
+  nav.here.name = a.name || "My location"; nav.here.sub = a.sub;
+  mapsRender();
+}
+function navHereCard() {
+  const hc = nav.here, card = el("div", "nav-card");
+  card.appendChild(el("div", "nav-dest", "📍 You're at " + (hc.name || "…")));
+  if (hc.sub) card.appendChild(el("div", "s", hc.sub));
+  if (hc.acc > 60) card.appendChild(el("div", "s", "⚠️ Location only accurate to about " + Math.round(hc.acc / YD) + " yards — it may be worth searching for the address instead."));
+  const nr = el("div", "search-row"); nr.style.marginTop = "10px";
+  const ni = el("input"); ni.type = "text"; ni.placeholder = "Name, e.g. Mum's, Gym"; ni.value = hc.label || "";
+  ni.oninput = () => { hc.label = ni.value; };
+  const nm = () => (ni.value.trim() || hc.name || "My place");
+  nr.append(ni, btn("★ Save", "btn primary", () => { mapsPlaces.push(favFrom(hc, nm())); mapsSave(); toast("★ Saved " + nm()); nav.here = null; mapsRender(); }));
+  card.appendChild(nr);
+  const acts = el("div", "map-actions"); acts.style.marginTop = "10px";
+  [["home", "🏠", "Home"], ["work", "💼", "Work"]].forEach(([role, ic, label]) => acts.appendChild(btn(ic + " Set as " + label, "btn" + (nav.setRole === role ? " primary" : ""), () => {
+    mapsPlaces = mapsPlaces.filter(p => p.role !== role);
+    mapsPlaces.unshift({ ...favFrom(hc, label), role });
+    nav.setRole = null; nav.here = null; mapsSave(); toast(ic + " " + label + " set to where you are"); mapsRender();
+  })));
+  acts.appendChild(btn("✕ Cancel", "btn", () => { nav.here = null; mapsRender(); }));
+  card.appendChild(acts);
+  return card;
+}
 const favRole = role => mapsPlaces.find(p => p.role === role);
 const favFrom = (d, name) => ({ name, q: d.q, lat: d.lat, lon: d.lon, sub: d.sub || "" });
 function navSetDest(d) {
-  nav.naming = false;
+  nav.naming = false; nav.here = null;
   nav.dest = { name: d.name, sub: d.sub || d.address || "", lat: +d.lat, lon: +d.lon, q: d.q || (d.lat + "," + d.lon) };
   nav.results = null; nav.route = null; nav.arrived = false;
   mapsRecent = [{ name: nav.dest.name, q: nav.dest.q, lat: nav.dest.lat, lon: nav.dest.lon, sub: nav.dest.sub },
@@ -3370,13 +3422,16 @@ function mapsRender() {
       const pl = favRole(role);
       const b = btn("", "nav-hw-btn" + (pl ? "" : " unset"), () => {
         if (pl) mapsShow(pl, true);
-        else { nav.setRole = role; toast("Search for your " + label.toLowerCase() + " address, then tap \"" + ic + " Set as " + label + "\""); mapsRender(); const si = document.querySelector(".maps-search input"); if (si) si.focus(); }
+        else { nav.setRole = role; toast("Search for the address, or tap 📍 Save where I am if you're there now"); mapsRender(); const si = document.querySelector(".maps-search input"); if (si) si.focus(); }
       });
       b.append(el("span", "ic", ic), el("span", "lb", pl ? label : "Set " + label.toLowerCase()));
       if (pl && pl.lat != null && navHere()) b.appendChild(el("span", "d", fmtDist(geoDist(navHere(), pl))));
       hw.appendChild(b);
     });
+    const hb = btn("", "nav-hw-btn here", navSaveHere); hb.append(el("span", "ic", "📍"), el("span", "lb", "Save where I am"));
+    hw.appendChild(hb);
     n.push(hw);
+    if (nav.here) n.push(navHereCard());
   }
   if (!nav.results && !nav.dest && (mapsPlaces.some(p => !p.role) || mapsRecent.length)) {
     const chips = el("div", "map-chips");
