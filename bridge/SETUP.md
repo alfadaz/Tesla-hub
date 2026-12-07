@@ -230,7 +230,7 @@ Status, Superchargers and Navigate work as soon as you've connected; climate, ch
 
 The **🗺 Maps** panel is a turn-by-turn sat nav. It uses free OpenStreetMap services, so there's no key or account to set up:
 
-- **Map:** OpenStreetMap data with CARTO map tiles (☀️ Day / 🌙 Night map).
+- **Map:** OpenStreetMap's own map tiles (☀️ Day / 🌙 Night map).
 - **Search:** UK postcodes through postcodes.io; places and addresses through Photon and Nominatim.
 - **Routes and spoken directions:** Valhalla (OpenStreetMap Germany's public server), with OSRM as a backup.
 - **Your position:** the browser's GPS. If the browser doesn't share its location, the hub uses the car's location through the bridge instead, every 15 seconds while you're navigating. Each of those uses a little of your Tesla API allowance (about 240 updates an hour).

@@ -268,6 +268,7 @@
   .nav-map-wrap { position: relative; }
   .nav-map { width: 100%; height: 52vh; min-height: 260px; border-radius: 16px; background: #2a2f38; overflow: hidden; }
   .nav-map.night { background: #111; }
+  .nav-map.night .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); }
   .nav-fabs { position: absolute; right: 12px; top: 12px; z-index: 500; display: flex; flex-direction: column; gap: 10px; }
   .nav-fab { width: 60px; height: 60px; border-radius: 50%; border: none; background: rgba(20,23,28,.88); color: #fff; font-size: 28px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
   .nav-fab.on { color: #3e8bff; }
@@ -2699,7 +2700,7 @@ $("rnFav").onclick = () => { if (radioSt) toggleFav(radioSt); };
 $("rnVol").oninput = e => { radioAudio.volume = e.target.value / 100; store.set("radio_vol", e.target.value); };
 
 /* ---------- Sat nav (OpenStreetMap: free, no key needed) ----------
-   Map: Leaflet + CARTO map tiles.  Search: postcodes.io (UK postcodes), Photon, then Nominatim.
+   Map: Leaflet + OpenStreetMap tiles.  Search: postcodes.io (UK postcodes), Photon, then Nominatim.
    Routes and spoken turn instructions: Valhalla (FOSSGIS server), with OSRM as a fallback.
    Position: the browser's GPS; if that isn't available, the car's location through the bridge. */
 let mapsPlaces = waLoad("maps_places", []);         // saved: { name, q, lat, lon }
@@ -2714,8 +2715,7 @@ const nav = {
 const LEAFLET = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/";
 const VALHALLA = "https://valhalla1.openstreetmap.de/route";
 const OSRM = "https://router.project-osrm.org/route/v1/driving/";
-const TILES_DAY = "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
-const TILES_NIGHT = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+const OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";      // OpenStreetMap's own map (no key); night = colours inverted
 const MI = 1609.344, YD = 0.9144;
 
 /* --- small geometry helpers (metres) --- */
@@ -2799,8 +2799,8 @@ async function navEnsureMap() {
 function navSetTiles() {
   if (!navMap) return;
   if (navTiles) navMap.removeLayer(navTiles);
-  navTiles = L.tileLayer(navNight ? TILES_NIGHT : TILES_DAY, { maxZoom: 19, subdomains: "abcd",
-    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>' }).addTo(navMap);
+  navTiles = L.tileLayer(OSM_TILES, { maxZoom: 19,
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(navMap);
   navMapEl.classList.toggle("night", navNight);
 }
 function navCarIcon() {
