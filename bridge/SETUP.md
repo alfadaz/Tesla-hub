@@ -238,6 +238,18 @@ The **🗺 Maps** panel is a turn-by-turn sat nav. It uses free OpenStreetMap se
 
 The first time you open it, the car's browser may ask to use your location — allow it.
 
+**🛰 Satellite view:** tap 🛰 on the map. It uses Esri's satellite photos with road names over the top, and needs no key.
+
+### Live traffic (optional, free)
+
+Live traffic comes from TomTom. Their free plan gives 50,000 map tiles and 2,500 other requests a day, needs no card, and simply stops (rather than charging) if you ever went over.
+
+1. Go to **developer.tomtom.com** and press **Register**. Sign up with your email and confirm it.
+2. Open the **Dashboard**. Under **API Keys** there's a key ready to use (or press **Create key** and tick all the APIs).
+3. Copy the key, open the hub's **🗺 Maps** panel (with no destination set), and paste it under **🚦 Live traffic**, then press **Save**.
+
+With the key: the map shows traffic in green, orange and red (tap 🚦 to hide it); routes avoid jams; arrival times include traffic; and while you drive it re-checks every 4 minutes and switches to a faster route if one saves 3 minutes or more.
+
 ## Looking after it
 
 All of these go in an **administrator PowerShell** window, after typing `cd C:\CarHubBridge`.

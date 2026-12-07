@@ -268,10 +268,11 @@
   .nav-map-wrap { position: relative; }
   .nav-map { width: 100%; height: 52vh; min-height: 260px; border-radius: 16px; background: #2a2f38; overflow: hidden; }
   .nav-map.night { background: #111; }
-  .nav-map.night .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); }
+  .nav-map.night .osm-base { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9); }
   .nav-fabs { position: absolute; right: 12px; top: 12px; z-index: 500; display: flex; flex-direction: column; gap: 10px; }
   .nav-fab { width: 60px; height: 60px; border-radius: 50%; border: none; background: rgba(20,23,28,.88); color: #fff; font-size: 28px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
-  .nav-fab.on { color: #3e8bff; }
+  .nav-fab.on { color: #3e8bff; box-shadow: 0 0 0 3px #3e8bff, 0 4px 14px rgba(0,0,0,.4); }
+  .nav-fabs.left { right: auto; left: 12px; }
   .nav-car { background: none; border: none; }
   .nav-arrow { width: 0; height: 0; margin: 4px auto 0; border-left: 15px solid transparent; border-right: 15px solid transparent;
     border-bottom: 36px solid #3e8bff; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 2px 4px rgba(0,0,0,.6)); transform-origin: 50% 50%; }
@@ -682,6 +683,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
+const TOMTOM_KEY = "";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
 
@@ -2736,6 +2738,7 @@ let mapsPlaces = waLoad("maps_places", []);         // saved: { name, q, lat, lo
 let mapsRecent = waLoad("maps_recent", []);         // recent destinations: { name, q, lat, lon }
 let mapsAvoid = store.get("maps_avoid") === "1";
 let navVoice = store.get("nav_voice") !== "0", navDuck = store.get("nav_duck") !== "0", navNight = store.get("nav_night") === "1";
+let navSat = store.get("nav_sat") === "1", navTraffic = store.get("nav_traffic") !== "0", ttKey = TOMTOM_KEY || store.get("tomtom_key") || "";
 const mapsSave = () => { store.set("maps_places", JSON.stringify(mapsPlaces)); store.set("maps_recent", JSON.stringify(mapsRecent)); };
 const nav = {
   dest: null, route: null, active: false, follow: true, results: null, query: "", busy: "", err: "",
@@ -2744,6 +2747,10 @@ const nav = {
 const LEAFLET = "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/";
 const VALHALLA = "https://valhalla1.openstreetmap.de/route";
 const OSRM = "https://router.project-osrm.org/route/v1/driving/";
+const SAT_TILES = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+const SAT_ROADS = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}";
+const SAT_LABELS = "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}";
+const TT = "https://api.tomtom.com/";
 const OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";      // OpenStreetMap's own map (no key); night = colours inverted
 const MI = 1609.344, YD = 0.9144;
 
@@ -2825,12 +2832,32 @@ async function navEnsureMap() {
   navMap.on("dragstart", () => { if (nav.follow) { nav.follow = false; navRenderFollow(); } });
   navUpdateLayers();
 }
+let navTrafficLayer = null, navTrafficTimer = null;
 function navSetTiles() {
   if (!navMap) return;
-  if (navTiles) navMap.removeLayer(navTiles);
-  navTiles = L.tileLayer(OSM_TILES, { maxZoom: 19,
-    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(navMap);
-  navMapEl.classList.toggle("night", navNight);
+  (navTiles || []).forEach(t => navMap.removeLayer(t));
+  if (navSat) {
+    const esri = "Imagery © Esri, Maxar, Earthstar Geographics";
+    navTiles = [L.tileLayer(SAT_TILES, { maxZoom: 19, maxNativeZoom: 19, attribution: esri }),
+      L.tileLayer(SAT_ROADS, { maxZoom: 19, maxNativeZoom: 18, opacity: 0.85 }),
+      L.tileLayer(SAT_LABELS, { maxZoom: 19, maxNativeZoom: 18 })];
+  } else {
+    navTiles = [L.tileLayer(OSM_TILES, { maxZoom: 19, className: "osm-base",
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' })];
+  }
+  navTiles.forEach(t => t.addTo(navMap));
+  navMapEl.classList.toggle("night", navNight && !navSat);
+  navSetTraffic();
+  navRenderFabs();
+}
+function navSetTraffic() {
+  if (!navMap) return;
+  if (navTrafficLayer) { navMap.removeLayer(navTrafficLayer); navTrafficLayer = null; }
+  clearInterval(navTrafficTimer);
+  if (!ttKey || !navTraffic) return;
+  navTrafficLayer = L.tileLayer(TT + "traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?tileSize=256&key=" + encodeURIComponent(ttKey),
+    { maxZoom: 19, maxNativeZoom: 18, opacity: 0.85, zIndex: 5, attribution: "Traffic © TomTom" }).addTo(navMap);
+  navTrafficTimer = setInterval(() => navTrafficLayer && navTrafficLayer.redraw(), 120000);   // live traffic refreshes every 2 minutes
 }
 function navCarIcon() {
   const h = nav.pos && nav.pos.heading != null ? nav.pos.heading : null;
@@ -2845,6 +2872,10 @@ function navUpdateLayers() {
   if (navDestMk) { navMap.removeLayer(navDestMk); navDestMk = null; }
   if (r) {
     navLine = L.polyline(r.coords.map(c => [c.lat, c.lon]), { color: "#3e8bff", weight: 9, opacity: 0.9, lineJoin: "round" }).addTo(navMap);
+    if (r.jams && r.jams.length) {
+      navDone = L.layerGroup(r.jams.map(j => L.polyline(r.coords.slice(j.from, j.to + 1).map(c => [c.lat, c.lon]),
+        { color: j.mag >= 3 || j.cat === "ROAD_CLOSURE" ? "#e5484d" : "#f5a623", weight: 9, opacity: 0.95, lineJoin: "round" }))).addTo(navMap);
+    }
   }
   if (nav.dest) navDestMk = L.marker([nav.dest.lat, nav.dest.lon], { icon: L.divIcon({ className: "nav-pin", html: "📍", iconSize: [40, 40], iconAnchor: [20, 38] }) }).addTo(navMap);
   navUpdateCar();
@@ -2996,7 +3027,37 @@ function osrmText(s) {
   return (t === "end of road" ? "At the end of the road, turn " : "Turn ") + m + onto;
 }
 const ordinal = n => (["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"][n - 1]) || n + "th";
+const TT_TYPES = { DEPART: 1, ARRIVE: 4, ARRIVE_RIGHT: 5, ARRIVE_LEFT: 6, STRAIGHT: 8, FOLLOW: 8, KEEP_RIGHT: 23, BEAR_RIGHT: 9, TURN_RIGHT: 10,
+  SHARP_RIGHT: 11, KEEP_LEFT: 24, BEAR_LEFT: 16, TURN_LEFT: 15, SHARP_LEFT: 14, MAKE_UTURN: 13, TRY_MAKE_UTURN: 13, ENTER_MOTORWAY: 25,
+  ENTER_FREEWAY: 25, ENTER_HIGHWAY: 25, ENTRANCE_RAMP: 18, TAKE_EXIT: 20, MOTORWAY_EXIT_RIGHT: 20, MOTORWAY_EXIT_LEFT: 21, TAKE_FERRY: 28,
+  ROUNDABOUT_CROSS: 26, ROUNDABOUT_RIGHT: 26, ROUNDABOUT_LEFT: 26, ROUNDABOUT_BACK: 26 };
+// Live-traffic route from TomTom (needs a free key): avoids jams, and the arrival time allows for them
+async function ttRoute(from, to) {
+  let u = TT + "routing/1/calculateRoute/" + from.lat + "," + from.lon + ":" + to.lat + "," + to.lon + "/json?key=" + encodeURIComponent(ttKey) +
+    "&traffic=true&travelMode=car&routeType=fastest&instructionsType=text&language=en-GB&sectionType=traffic&computeTravelTimeFor=all";
+  if (mapsAvoid) u += "&avoid=motorways";
+  if (from.heading != null && (from.speed || 0) > 3) u += "&vehicleHeading=" + (Math.round(from.heading) % 360);
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 15000);
+  const r = await fetch(u, { signal: ctl.signal }); clearTimeout(tm);
+  if (r.status === 403 || r.status === 401) { toast("TomTom didn't accept the traffic key — check it in the Maps panel"); throw new Error("key"); }
+  const j = await r.json();
+  if (!r.ok || !j.routes || !j.routes.length) throw new Error((j.error && j.error.description) || "route failed");
+  const rt = j.routes[0], coords = rt.legs.flatMap(l => l.points).map(p => ({ lat: p.latitude, lon: p.longitude }));
+  const ins = (rt.guidance && rt.guidance.instructions) || [];
+  const mans = ins.map((m, i) => {
+    const text = (m.message || "").replace(/<[^>]+>/g, "");
+    return { type: TT_TYPES[m.maneuver] || 8, text, alert: text, pre: text + ".", idx: m.pointIndex || 0,
+      time: Math.max(0, ((ins[i + 1] || m).travelTimeInSeconds || 0) - (m.travelTimeInSeconds || 0)),
+      exit: Number(m.roundaboutExitNumber) || 0, road: m.street || "", sign: m.signpostText || "" };
+  });
+  const jams = (rt.sections || []).filter(x => x.sectionType === "TRAFFIC").map(x => ({ from: x.startPointIndex, to: x.endPointIndex,
+    cat: x.simpleCategory, mag: x.magnitudeOfDelay || 0, delay: x.delayInSeconds || 0 }));
+  const out = finishRoute(coords, mans, rt.summary.travelTimeInSeconds);
+  out.delay = rt.summary.trafficDelayInSeconds || 0; out.jams = jams; out.traffic = true;
+  return out;
+}
 async function navFetchRoute(from, to) {
+  if (ttKey) { try { return await ttRoute(from, to); } catch {} }
   const loc0 = { lat: from.lat, lon: from.lon };
   if (from.heading != null && (from.speed || 0) > 3) { loc0.heading = Math.round(from.heading); loc0.heading_tolerance = 60; }
   const body = { locations: [loc0, { lat: to.lat, lon: to.lon }], costing: "auto",
@@ -3100,7 +3161,7 @@ function navSay(text) {
 function navStart() {
   if (!nav.route) return;
   unlockAudio();
-  nav.active = true; nav.follow = true; nav.arrived = false; nav.offCount = 0;
+  nav.active = true; nav.follow = true; nav.arrived = false; nav.offCount = 0; nav.etaAdj = 0; nav.trafficAt = Date.now();
   document.body.classList.add("nav-on");
   navStartPosition();
   const first = nav.route.mans[0];
@@ -3134,6 +3195,8 @@ function navProgress() {
   if (best.d > tol) nav.offCount++; else { nav.offCount = 0; nav.seg = best.i; nav.along = Math.max(nav.along, best.along); }
   // Off the route for a few updates → work out a new route from here
   if (nav.offCount >= 3 && !nav.rerouting && Date.now() - nav.rerouteAt > 10000) navReroute();
+  // Every few minutes, check the traffic ahead for a faster way
+  if (ttKey && !nav.rerouting && nav.offCount === 0 && Date.now() - (nav.trafficAt || 0) > 240000) navTrafficCheck();
   // Arrived?
   if (r.total - nav.along < 30 || geoDist(p, nav.dest) < 25) return navArrive();
   // Next instruction
@@ -3155,11 +3218,30 @@ function navPrefetch(m) {
   if (!navVoice || !waBridge || !m) return;
   try { prefetchSpeech(m.pre); } catch {}
 }
+async function navTrafficCheck() {
+  nav.trafficAt = Date.now();
+  if (!nav.route || !nav.route.traffic) return;              // only once the first route came with traffic
+  const rem = navRemaining(); if (!rem || rem.dist < 1500) return;
+  let nr; try { nr = await ttRoute(nav.pos, nav.dest); } catch { return; }
+  if (!nav.active) return;
+  const now = navRemaining(), saving = now.secs + (nav.etaAdj || 0) - nr.secs;
+  if (saving >= 180) {
+    nav.route = nr; nav.along = 0; nav.seg = 0; nav.next = 1; nav.etaAdj = 0;
+    navUpdateLayers();
+    navSay("Faster route found, saving " + Math.round(saving / 60) + " minutes.");
+    toast("🚦 Faster route found — saves " + Math.round(saving / 60) + " min");
+  } else {
+    nav.etaAdj = nr.secs - now.secs;                        // keep the route, but update the arrival time for the traffic now
+    if (nr.delay >= 300 && (nav.route.delay || 0) < 300) navSay("Heavy traffic ahead. Delay about " + Math.round(nr.delay / 60) + " minutes.");
+    nav.route.delay = nr.delay;
+  }
+  navRenderLive();
+}
 async function navReroute() {
   nav.rerouting = true; nav.rerouteAt = Date.now(); navRenderLive();
   try {
     const r = await navFetchRoute(nav.pos, nav.dest);
-    nav.route = r; nav.along = 0; nav.seg = 0; nav.next = 1; nav.offCount = 0;
+    nav.route = r; nav.along = 0; nav.seg = 0; nav.next = 1; nav.offCount = 0; nav.etaAdj = 0; nav.trafficAt = Date.now();
     navUpdateLayers();
   } catch {}
   nav.rerouting = false;
@@ -3196,8 +3278,15 @@ const navTop = el("div", "nav-top"), navBottom = el("div", "nav-bottom");
 const navMapWrap = el("div", "nav-map-wrap");
 const navFollowBtn = btn("◎", "nav-fab", () => { nav.follow = true; navRenderFollow(); navUpdateCar(); if (!nav.active) { const h = navHere(); if (h && navMap) navMap.setView([h.lat, h.lon], 16); } });
 const navZoomIn = btn("+", "nav-fab", () => navMap && navMap.zoomIn()), navZoomOut = btn("−", "nav-fab", () => navMap && navMap.zoomOut());
+const navSatBtn = btn("🛰", "nav-fab", () => { navSat = !navSat; store.set("nav_sat", navSat ? "1" : "0"); navSetTiles(); toast(navSat ? "Satellite view" : "Map view"); });
+const navTrafBtn = btn("🚦", "nav-fab", () => {
+  if (!ttKey) { toast("Live traffic needs a free TomTom key — add it in the Maps panel (clear any destination to see it)"); return; }
+  navTraffic = !navTraffic; store.set("nav_traffic", navTraffic ? "1" : "0"); navSetTraffic(); navRenderFabs(); toast(navTraffic ? "Live traffic on" : "Live traffic off");
+});
+function navRenderFabs() { navSatBtn.classList.toggle("on", navSat); navTrafBtn.classList.toggle("on", !!ttKey && navTraffic); }
 const navFabs = el("div", "nav-fabs"); navFabs.append(navZoomIn, navZoomOut, navFollowBtn);
-navMapWrap.append(navMapEl, navFabs);
+const navFabsL = el("div", "nav-fabs left"); navFabsL.append(navSatBtn, navTrafBtn);
+navMapWrap.append(navMapEl, navFabs, navFabsL);
 function navRenderFollow() { navFollowBtn.classList.toggle("on", !!nav.follow); }
 function navSwitcherLabel() {
   document.querySelectorAll('.switcher button[data-pane="maps"], .seg button[data-pane="maps"]').forEach(b => {
@@ -3228,7 +3317,10 @@ function navRenderLive() {
   navTop.replaceChildren(...top);
   const rem = navRemaining();
   const info = el("div", "nav-eta");
-  if (rem) info.append(el("b", null, fmtClock(Date.now() + rem.secs * 1000)), el("span", null, fmtMins(rem.secs) + " · " + fmtDist(rem.dist)));
+  if (rem) {
+    const secs = Math.max(0, rem.secs + (nav.etaAdj || 0)), d = r.delay || 0;
+    info.append(el("b", null, fmtClock(Date.now() + secs * 1000)), el("span", null, fmtMins(secs) + " · " + fmtDist(rem.dist) + (d >= 60 ? " · 🚦 +" + Math.round(d / 60) + " min traffic" : "")));
+  }
   navBottom.replaceChildren(info,
     btn(navVoice ? "🔊" : "🔇", "btn nav-sq" + (navVoice ? " on" : ""), () => { navVoice = !navVoice; store.set("nav_voice", navVoice ? "1" : "0"); navRenderLive(); toast(navVoice ? "Voice directions on" : "Voice directions off"); }),
     btn(nav.follow ? "Overview" : "Follow", "btn nav-sq", () => { nav.follow = !nav.follow; navRenderFollow(); if (nav.follow) navUpdateCar(); else navFitAll(); navRenderLive(); }),
@@ -3290,6 +3382,7 @@ function mapsRender() {
     if (nav.dest.sub) card.appendChild(el("div", "s", nav.dest.sub));
     if (nav.route) {
       card.appendChild(el("div", "nav-sum", fmtMins(nav.route.secs) + " · " + fmtDist(nav.route.total) + " · arrive " + fmtClock(Date.now() + nav.route.secs * 1000) + (mapsAvoid ? " · no motorways" : "")));
+      if (nav.route.traffic) card.appendChild(el("div", "s", nav.route.delay >= 60 ? "🚦 Includes " + fmtMins(nav.route.delay) + " of traffic delays (shown in orange and red)" : "🚦 Traffic is clear on this route"));
     } else if (!navHere() && !nav.busy) card.appendChild(el("div", "s", "Waiting for your location… (allow location for this site, or connect the car in the Car panel)"));
     n.push(card);
     const acts = el("div", "map-actions");
@@ -3313,6 +3406,17 @@ function mapsRender() {
     opts.appendChild(btn(navDuck ? "✓ Lower music for directions" : "Lower music for directions", "btn" + (navDuck ? " on" : ""), () => { navDuck = !navDuck; store.set("nav_duck", navDuck ? "1" : "0"); mapsRender(); }));
     opts.appendChild(btn(navNight ? "🌙 Night map" : "☀️ Day map", "btn", () => { navNight = !navNight; store.set("nav_night", navNight ? "1" : "0"); navSetTiles(); mapsRender(); }));
     n.push(opts);
+    const tk = el("div", "car-card"); tk.appendChild(el("h4", null, "🚦 Live traffic"));
+    if (ttKey) {
+      tk.appendChild(el("div", "msg", "On. Routes avoid jams, arrival times allow for traffic, and the map shows traffic in green, orange and red (tap 🚦 to hide it)."));
+      if (!TOMTOM_KEY) tk.appendChild(btn("Remove key", "btn", () => { ttKey = ""; store.del("tomtom_key"); navSetTraffic(); navRenderFabs(); mapsRender(); }));
+    } else {
+      tk.appendChild(el("div", "msg", "Add a free TomTom key for live traffic (steps in the setup guide, \"Live traffic\"):"));
+      const kr = el("div", "search-row"), ki = el("input"); ki.type = "text"; ki.placeholder = "TomTom API key"; ki.setAttribute("autocapitalize", "off"); ki.setAttribute("autocorrect", "off");
+      kr.append(ki, btn("Save", "btn primary", () => { const k = ki.value.trim(); if (!k) return; ttKey = k; store.set("tomtom_key", k); navTraffic = true; store.set("nav_traffic", "1"); navSetTraffic(); navRenderFabs(); toast("🚦 Live traffic on"); mapsRender(); }));
+      tk.appendChild(kr);
+    }
+    n.push(tk);
     if (mapsPlaces.length) {
       const sp = el("div", "car-card"); sp.appendChild(el("h4", null, "Saved places"));
       mapsPlaces.forEach((p, i) => {
