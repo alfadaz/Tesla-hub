@@ -388,6 +388,35 @@
     .switcher .badge-n { font-size: 17px; padding: 3px 11px; }
     .switcher #swListen { background: #25d366; color: #000; border-color: #25d366; flex: 0.8; }
   }
+  /* ---------- Phone (handy for testing away from the car) ---------- */
+  @media (max-width: 700px) {
+    body { grid-template-columns: minmax(0, 1fr); padding: 8px; gap: 8px; }
+    body > *, .left, .spotify, .wa, .car, .radio, .maps, #player, .now, .meta { min-width: 0; max-width: 100%; }
+    .spotify, .wa, .car, .radio, .maps { padding: 12px; border-radius: 16px; }
+    .switcher { gap: 5px; }
+    .switcher button { flex: 1 1 0; min-width: 0; height: 60px; padding: 0 2px; border-radius: 14px; font-size: 13px;
+      flex-direction: column; gap: 1px; line-height: 1.1; overflow: hidden; }
+    .switcher #swListen { flex: 1 1 0; }
+    .switcher .badge-n { font-size: 12px; padding: 1px 6px; }
+    .tools, .wa-head, .wa-head .row, .rtabs, .car-row, .map-actions, .controls, .vol, .presets { flex-wrap: wrap; }
+    .rtabs { overflow-x: auto; flex-wrap: nowrap; }
+    .rtab { flex-shrink: 0; }
+    .tools .btn, .wa-head .btn { padding: 8px 10px; font-size: 14px; }
+    .map-actions .btn, .map-actions .nav-btn, .car-row .btn { min-width: calc(50% - 6px); padding: 12px 8px; font-size: 15px; }
+    .map-actions .nav-go { min-width: 100%; }
+    .art { width: 72px; height: 72px; }
+    .title { font-size: 20px; } .artist { font-size: 15px; }
+    .nav-dist { font-size: 30px; } .nav-ins { font-size: 17px; } .nav-arrow-big { font-size: 44px; min-width: 50px; }
+    .nav-bottom .btn { padding: 12px 10px; font-size: 15px; }
+    .nav-eta b { font-size: 22px; }
+    .nav-fab { width: 46px; height: 46px; font-size: 22px; }
+    .nav-map { height: max(220px, calc(100vh - 380px)); }
+    body.nav-on .nav-map { height: max(220px, calc(100vh - 300px)); }
+    .speakbar { bottom: 80px; font-size: 15px; }
+    .spotify { overflow-y: auto; min-height: 0; }
+    .map-actions .btn, .map-actions .nav-btn { white-space: normal; }
+    .search-row .btn { padding-left: 12px; padding-right: 12px; }
+  }
 </style>
 </head>
 <body>
