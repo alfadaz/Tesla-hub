@@ -287,6 +287,15 @@
   .nav-fab { width: 60px; height: 60px; border-radius: 50%; border: none; background: var(--fab); color: var(--text); font-size: 28px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
   .nav-fab.on { color: var(--accent); box-shadow: 0 0 0 3px var(--accent), 0 4px 14px rgba(0,0,0,.4); }
   .nav-fabs.left { right: auto; left: 12px; }
+  .nav-close { display: none; position: absolute; top: 14px; right: 14px; z-index: 501; width: 68px; height: 68px; font-size: 30px; }
+  body.map-full .nav-close { display: block; }
+  body.map-full .nav-fabs:not(.left) { top: 96px; }
+  body.map-full .nav-map-wrap { position: fixed; inset: 0; z-index: 45; }
+  body.map-full .nav-map, body.map-full.nav-on .nav-map { height: 100vh !important; min-height: 0; border-radius: 0; }
+  body.map-full .nav-fabs.left .nav-fab:first-child { display: none; }
+  body.map-full .nav-top { position: fixed; top: 14px; left: 96px; right: 96px; z-index: 46; max-width: 760px; margin: 0 auto; box-shadow: 0 6px 24px rgba(0,0,0,.3); }
+  @media (max-width: 700px) { body.map-full .nav-top { left: 62px; right: 62px; } }
+  body.map-full .nav-bottom { position: fixed; left: 14px; right: 14px; bottom: 14px; z-index: 46; background: var(--panel); border-radius: 14px; padding: 10px 14px; box-shadow: 0 6px 24px rgba(0,0,0,.3); }
   .nav-car { background: none; border: none; }
   .nav-arrow { width: 0; height: 0; margin: 4px auto 0; border-left: 15px solid transparent; border-right: 15px solid transparent;
     border-bottom: 36px solid #3e8bff; filter: drop-shadow(0 0 3px #fff) drop-shadow(0 2px 4px rgba(0,0,0,.6)); transform-origin: 50% 50%; }
@@ -3534,8 +3543,16 @@ const navTrafBtn = btn("🚦", "nav-fab", () => {
 });
 function navRenderFabs() { navSatBtn.classList.toggle("on", navSat); navTrafBtn.classList.toggle("on", !!ttKey && navTraffic); }
 const navFabs = el("div", "nav-fabs"); navFabs.append(navZoomIn, navZoomOut, navFollowBtn);
-const navFabsL = el("div", "nav-fabs left"); navFabsL.append(navSatBtn, navTrafBtn);
-navMapWrap.append(navMapEl, navFabs, navFabsL);
+const navFullBtn = btn("⛶", "nav-fab", () => navFull(true));
+const navFabsL = el("div", "nav-fabs left"); navFabsL.append(navFullBtn, navSatBtn, navTrafBtn);
+// Full-screen map, with ✕ in the corner to go back
+const navCloseBtn = btn("✕", "nav-fab nav-close", () => navFull(false));
+function navFull(on) {
+  document.body.classList.toggle("map-full", on);
+  if (navMap) setTimeout(() => { navMap.invalidateSize(); if (nav.active && nav.follow) navUpdateCar(); }, 50);
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("map-full")) navFull(false); });
+navMapWrap.append(navMapEl, navFabs, navFabsL, navCloseBtn);
 function navRenderFollow() { navFollowBtn.classList.toggle("on", !!nav.follow); }
 function navSwitcherLabel() {
   document.querySelectorAll('.switcher button[data-pane="maps"], .seg button[data-pane="maps"]').forEach(b => {
