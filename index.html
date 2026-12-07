@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Car Hub</title>
+<!-- Full-colour emoji (Google's Noto Color Emoji): the car's browser only has faint outline emoji -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=swap">
 <style>
   /* Tesla-style colours. Dark is the default; body.day switches to Light (see "Appearance" in the script) */
   :root {
@@ -21,11 +24,11 @@
   body.day .toast { color: #fff; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
-    font-family: "Universal Sans Text", "Gotham", -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; transition: background .3s, color .3s; }
+    font-family: "Universal Sans Text", "Gotham", -apple-system, "Segoe UI", Roboto, Helvetica, Arial, "Noto Color Emoji", sans-serif; transition: background .3s, color .3s; }
   body { display: grid; grid-template-columns: minmax(480px, 1.6fr) minmax(280px, 0.8fr);
     gap: 24px; padding: 24px; user-select: none; height: 100vh; overflow: hidden; }
   @media (max-width: 900px) { body { grid-template-columns: 1fr; height: auto; overflow: auto; } }
-  button { font-family: inherit; }
+  button, input, textarea, select { font-family: inherit; }
   .spotify { order: 1; } .left { order: 2; }
 
   /* Left column */
@@ -811,7 +814,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.07-16";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.07-17";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
