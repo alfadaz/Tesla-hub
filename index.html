@@ -357,6 +357,8 @@
   .rtab.active { background: var(--panel2); color: var(--text); }
   .radio-list .rowi .star { width: 52px; height: 52px; border-radius: 50%; border: none; background: var(--panel2); font-size: 24px; color: #ffbc38; cursor: pointer; flex-shrink: 0; }
   .radio-list .rowi.playing .t { color: var(--accent); }
+  .radio > *, #mapsBody > *, .maps > * { flex-shrink: 0; }     /* rows that scroll sideways (tabs, chips) mustn't be squashed */
+  .rtabs { position: sticky; top: -18px; z-index: 2; background: var(--panel); padding-top: 6px; }
   .seg { display: flex; gap: 10px; }
   .seg button { flex: 1; height: 56px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel); color: var(--muted);
     font-size: 19px; font-weight: 700; cursor: pointer; }
