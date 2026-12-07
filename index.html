@@ -532,6 +532,7 @@
   .kb-key { flex: 1 1 0; min-width: 0; height: 58px; border: none; border-radius: 8px; background: var(--panel); color: var(--text);
     font: inherit; font-size: 24px; cursor: pointer; box-shadow: 0 1px 0 rgba(0,0,0,.25); touch-action: manipulation; }
   .kb-key:active { background: var(--sel); }
+  .kb-key svg { display: block; margin: auto; }
   .kb-key.kb-wide { flex: 1.5 1 0; font-size: 18px; background: var(--sel); color: var(--sel-text); }
   .kb-key.on { background: var(--accent); color: #fff; }
   .kb-key.kb-space { flex: 5 1 0; font-size: 17px; color: var(--muted); }
@@ -805,7 +806,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.07-14";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.07-15";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -856,7 +857,16 @@ const KB_ROWS = {
   abc: ["1234567890", "qwertyuiop", "asdfghjkl'", "⇧zxcvbnm⌫"],
   sym: ["1234567890", "-/:;()£&@\"", "#%*+=_?!,.", "⇧<>[]{}~$⌫"],
 };
-const kb = { el: null, input: null, onEnter: null, shift: false, mode: "abc" };
+const kb = { el: null, input: null, onEnter: null, shift: false, mode: "abc", swallow: 0 };
+// Drawn key icons (the car's fonts don't have ⇧ ⌫ ⌄, which showed as blank keys)
+const KB_ICON = {
+  "⇧": '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 4l8 8h-4.5v7h-7v-7H4z"/></svg>',
+  "⌫": '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"><path d="M9 5h11v14H9l-6-7z"/><path d="M12.5 9.5l5 5M17.5 9.5l-5 5"/></svg>',
+  "hide": '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="11" rx="2"/><path d="M7 8h.01M11 8h.01M15 8h.01M8 12h8M9 18l3 3 3-3"/></svg>',
+};
+// After a key that closes the keyboard, ignore the rest of that tap so it can't press whatever is underneath
+document.addEventListener("click", e => { if (Date.now() < kb.swallow) { e.preventDefault(); e.stopPropagation(); } }, true);
+document.addEventListener("pointerup", e => { if (Date.now() < kb.swallow) { e.preventDefault(); e.stopPropagation(); } }, true);
 function attachKeyboard(input, onEnter) {
   if (!useOwnKb()) return;
   input.readOnly = true; input.setAttribute("inputmode", "none"); input.classList.add("kb-input");
@@ -875,19 +885,25 @@ function kbDraw() {
     const r = el("div", "kb-row");
     [...row].forEach(ch => {
       const k = el("button", "kb-key" + (ch === "⇧" || ch === "⌫" ? " kb-wide" : "") + (ch === "⇧" && kb.shift ? " on" : ""),
-        ch === "⇧" || ch === "⌫" ? ch : (kb.shift ? ch.toUpperCase() : ch));
+        KB_ICON[ch] ? null : (kb.shift ? ch.toUpperCase() : ch));
+      if (KB_ICON[ch]) k.innerHTML = KB_ICON[ch];
       k.onpointerdown = e => { e.preventDefault(); if (ch === "⇧") { kb.shift = !kb.shift; kbDraw(); } else kbType(ch); };
       r.appendChild(k);
     });
     box.appendChild(r);
   });
   const r = el("div", "kb-row");
-  const key = (label, cls, fn) => { const k = el("button", "kb-key " + cls, label); k.onpointerdown = e => { e.preventDefault(); fn(); }; r.appendChild(k); };
+  const key = (label, cls, fn, closes) => {
+    const k = el("button", "kb-key " + cls, KB_ICON[label] ? null : label);
+    if (KB_ICON[label]) k.innerHTML = KB_ICON[label];
+    k.onpointerdown = e => { e.preventDefault(); if (closes) kb.swallow = Date.now() + 700; fn(); };
+    r.appendChild(k);
+  };
   key(kb.mode === "abc" ? "&123" : "ABC", "kb-wide", () => { kb.mode = kb.mode === "abc" ? "sym" : "abc"; kbDraw(); });
   key("Clear", "kb-wide", () => { kb.input.value = ""; kb.input.dispatchEvent(new Event("input")); });
   key("space", "kb-space", () => kbType(" "));
-  key("Search", "kb-go", () => { const f = kb.onEnter, i = kb.input; kbClose(); if (f) f(); else if (i) i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); });
-  key("⌄", "kb-wide", kbClose);
+  key("Search", "kb-go", () => { const f = kb.onEnter, i = kb.input; kbClose(); if (f) f(); else if (i) i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); }, true);
+  key("hide", "kb-wide", kbClose, true);
   box.appendChild(r);
 }
 function kbPlace() {
