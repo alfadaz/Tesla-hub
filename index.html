@@ -359,16 +359,21 @@
   .radio-list .rowi.playing .t { color: var(--accent); }
   .radio > *, #mapsBody > *, .maps > * { flex-shrink: 0; }
   /* Spotify: cover, song and controls on one row (song title wraps up to 3 lines) */
-  #player > .now { flex-wrap: wrap; gap: 14px 20px; flex-shrink: 0; }
-  #player > .now .meta { flex: 1 1 240px; }
-  #player > .now .title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; font-size: 24px; line-height: 1.2; }
-  #player > .now .controls { margin-left: auto; gap: 12px; flex-wrap: nowrap; }
+  #player > .now { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 20px; flex-shrink: 0; }
+  #player > .now .meta { min-width: 0; }
+  .spotify, #player, .content, .content * { min-width: 0; }
+  #player > .now .title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+    overflow-wrap: anywhere; font-size: 24px; line-height: 1.2; }
+  #player > .now .device { display: none; }
+  #player > .now .controls { gap: 12px; flex-wrap: nowrap; }
   #player > .now .cbtn { width: 64px; height: 64px; font-size: 22px; }
   #player > .now .cbtn.main { width: 84px; height: 84px; font-size: 32px; }
   #player > .now .cbtn.small { width: 54px; height: 54px; font-size: 19px; }
+  @media (max-width: 1000px) { #player > .now .cbtn { width: 54px; height: 54px; } #player > .now .cbtn.main { width: 70px; height: 70px; } #player > .now .cbtn.small { width: 46px; height: 46px; } #player > .now .controls { gap: 8px; } }
   #player > .seek { padding-top: 0; flex-shrink: 0; }
   @media (max-width: 700px) {
-    #player > .now .controls { width: 100%; justify-content: center; margin-left: 0; gap: 8px; }
+    #player > .now { grid-template-columns: auto minmax(0, 1fr); }
+    #player > .now .controls { grid-column: 1 / -1; justify-content: center; gap: 8px; }
     #player > .now .cbtn { width: 54px; height: 54px; } #player > .now .cbtn.main { width: 70px; height: 70px; } #player > .now .cbtn.small { width: 46px; height: 46px; }
     #player > .now .art { width: 72px; height: 72px; }
   }     /* rows that scroll sideways (tabs, chips) mustn't be squashed */
@@ -407,7 +412,7 @@
   /* ---------- Compact layout (narrow browser, e.g. while driving): one panel + switcher ---------- */
   .switcher { display: none; }
   @media (max-width: 1300px) {
-    body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; height: 100vh; overflow: hidden; padding: 14px; gap: 12px; }
+    body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: 100vh; overflow: hidden; padding: 14px; gap: 12px; }
     body.show-wa .spotify, body.show-car .spotify, body.show-radio .spotify, body.show-maps .spotify, body:not(.show-wa):not(.show-car):not(.show-radio):not(.show-maps) .left { display: none; }
     .maps { flex: 1; min-height: 0; overflow-y: auto; }
     body.nav-on .nav-map { height: max(200px, calc(100vh - 340px)); }
