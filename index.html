@@ -165,6 +165,7 @@
   .del { width: 44px; height: 44px; border-radius: 50%; border: none; background: #3a2226; color: #ff8a8a; font-size: 18px; cursor: pointer; flex-shrink: 0; }
   .add-form { display: flex; gap: 10px; flex-wrap: wrap; }
   .add-form input { flex: 1 1 160px; width: auto; }
+  .car-card input[type=text] { width: 100%; }
   .badge-n { background: #25d366; color: #000; font-size: 14px; font-weight: 800; border-radius: 12px; padding: 2px 9px; }
   .dot.off { background: var(--muted) !important; }
   .wa-row { display: flex; align-items: center; gap: 12px; padding: 10px 6px; border-radius: 12px; cursor: pointer; }
@@ -2413,10 +2414,17 @@ const toStation = x => ({
 const normName = n => n.toLowerCase().replace(/[^a-z0-9]/g, "");
 function dedupe(list) { const seen = new Set(); return list.filter(s => { const k = normName(s.name); if (seen.has(k)) return false; seen.add(k); return true; }); }
 
+// Stations the community directory doesn't list (add more here)
+const EXTRA_STATIONS = [
+  { id: "x-capital-south-wales", name: "Capital South Wales", url: "https://media-ice.musicradio.com/CapitalSouthWalesMP3",
+    logo: "", tags: "hits, pop, Cardiff", bitrate: 128, codec: "MP3", hls: false },
+];
+let radioCustom = waLoad("radio_custom", []);        // stations you've added yourself
+const ownStations = () => [...EXTRA_STATIONS, ...radioCustom];
 let radioFavs = waLoad("radio_favs", []);
 let radioStats = waLoad("radio_stats", {});          // id → { st, plays, secs, last }
 let radioTab = "fav", radioPopular = null, radioSearchQ = "", radioSearchRes = null, radioErr = "";
-const saveRadio = () => { store.set("radio_favs", JSON.stringify(radioFavs)); store.set("radio_stats", JSON.stringify(radioStats)); };
+const saveRadio = () => { store.set("radio_favs", JSON.stringify(radioFavs)); store.set("radio_stats", JSON.stringify(radioStats)); store.set("radio_custom", JSON.stringify(radioCustom)); };
 const isFav = id => radioFavs.some(s => s.id === id);
 function toggleFav(st) {
   if (isFav(st.id)) radioFavs = radioFavs.filter(s => s.id !== st.id);
@@ -2465,6 +2473,9 @@ async function radioShowTab(tab, quiet) {
       try {
         const raw = await rbFetch("/json/stations/search?countrycode=GB&order=clickcount&reverse=true&hidebroken=true&limit=200");
         radioPopular = dedupe(raw.map(toStation).filter(s => s.url)).slice(0, 80);
+      } catch (e) { radioPopular = null; if (radioTab === "popular" && !ownStations().length) { box.replaceChildren(msg(e.message)); return; } }
+      try {
+        radioPopular = dedupe([...ownStations(), ...(radioPopular || [])]);
       } catch (e) { if (radioTab === "popular") box.replaceChildren(msg(e.message)); return; }
     }
     if (radioTab !== "popular") return;
@@ -2476,7 +2487,27 @@ async function radioShowTab(tab, quiet) {
     const row = el("div", "search-row"); row.appendChild(inp);
     if (waBridge) { const mic = el("button", "btn mic", "🎤"); mic.onclick = () => dictate(inp, mic, true); row.appendChild(mic); }
     const res = el("div"); res.style.marginTop = "10px";
-    box.replaceChildren(row, res);
+    // Add a station that isn't listed
+    const add = el("div", "car-card"); add.style.marginTop = "16px";
+    add.appendChild(el("h4", null, "Can't find a station? Add it"));
+    const an = el("input"); an.type = "text"; an.placeholder = "Station name";
+    const au = el("input"); au.type = "text"; au.placeholder = "Stream address (https://…)"; au.setAttribute("autocapitalize", "off"); au.setAttribute("inputmode", "url");
+    add.append(an, au, btn("＋ Add to my stations", "btn primary", () => {
+      const name = an.value.trim(), url = au.value.trim();
+      if (!name || !/^https?:\/\/\S+$/i.test(url)) { toast("Enter a name and a stream address starting with https://"); return; }
+      const stn = { id: "c-" + Date.now().toString(36), name, url, logo: "", tags: "added by you", bitrate: 0, codec: "", hls: /\.m3u8(\?|$)/i.test(url) };
+      radioCustom.push(stn); radioFavs.push(stn); saveRadio(); radioPopular = null;
+      an.value = ""; au.value = ""; toast("★ " + name + " added to your favourites"); radioPlay(stn);
+    }));
+    if (radioCustom.length) {
+      add.appendChild(el("div", "msg", "Stations you've added:"));
+      radioCustom.forEach(c => {
+        const r = el("div", "edit-row"); const d = el("button", "del", "✕");
+        d.onclick = () => { radioCustom = radioCustom.filter(x => x.id !== c.id); radioFavs = radioFavs.filter(x => x.id !== c.id); saveRadio(); radioPopular = null; radioShowTab("search", true); };
+        r.append(el("div", "txt", c.name), d); add.appendChild(r);
+      });
+    }
+    box.replaceChildren(row, res, add);
     let timer = null;
     const run = async () => {
       const q = inp.value.trim(); radioSearchQ = q;
@@ -2487,10 +2518,15 @@ async function radioShowTab(tab, quiet) {
         let raw = await rbFetch("/json/stations/search?name=" + encodeURIComponent(q) + "&countrycode=GB" + qs);
         if (!raw.length) raw = await rbFetch("/json/stations/search?name=" + encodeURIComponent(q) + qs);
         if (inp.value.trim() !== q) return;
-        radioSearchRes = dedupe(raw.map(toStation).filter(s => s.url));
+        const mine = ownStations().filter(s => s.name.toLowerCase().includes(q.toLowerCase()));
+        radioSearchRes = dedupe([...mine, ...raw.map(toStation).filter(s => s.url)]);
         const l = el("div", "list"); radioSearchRes.forEach(s => l.appendChild(radioRow(s)));
         res.replaceChildren(radioSearchRes.length ? l : msg("No stations found."));
-      } catch (e) { res.replaceChildren(msg(e.message)); }
+      } catch (e) {
+        const mine = ownStations().filter(s => s.name.toLowerCase().includes(q.toLowerCase()));
+        if (mine.length) { const l = el("div", "list"); mine.forEach(s => l.appendChild(radioRow(s))); res.replaceChildren(l); }
+        else res.replaceChildren(msg(e.message));
+      }
     };
     inp.oninput = () => { clearTimeout(timer); timer = setTimeout(run, 450); };
     if (radioSearchQ) run();
@@ -2550,7 +2586,7 @@ async function radioPlay(st) {
     toast("Couldn't play " + st.name + (insecure ? " (check the PC is on)" : ""));
     radioDetach(); radioSt = null; radioRenderNow(); return;
   }
-  rbFetch("/json/url/" + encodeURIComponent(st.id)).catch(() => {});      // helps the directory rank popular stations
+  if (!/^[xc]-/.test(st.id)) rbFetch("/json/url/" + encodeURIComponent(st.id)).catch(() => {});      // helps the directory rank popular stations
 }
 radioAudio.addEventListener("playing", () => {
   radioState = "Live";
