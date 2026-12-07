@@ -518,6 +518,20 @@
   .del { background: var(--danger-bg); color: var(--danger); }
   .leaflet-container { background: var(--panel2); }
   body.day .fs { background: var(--bg); }
+  /* On-screen keyboard */
+  .kb { position: fixed; z-index: 90; background: var(--panel2); border-radius: 14px; padding: 8px; display: flex; flex-direction: column; gap: 6px;
+    box-shadow: 0 10px 40px rgba(0,0,0,.35); user-select: none; }
+  .kb-row { display: flex; gap: 6px; }
+  .kb-key { flex: 1 1 0; min-width: 0; height: 58px; border: none; border-radius: 8px; background: var(--panel); color: var(--text);
+    font: inherit; font-size: 24px; cursor: pointer; box-shadow: 0 1px 0 rgba(0,0,0,.25); touch-action: manipulation; }
+  .kb-key:active { background: var(--sel); }
+  .kb-key.kb-wide { flex: 1.5 1 0; font-size: 18px; background: var(--sel); color: var(--sel-text); }
+  .kb-key.on { background: var(--accent); color: #fff; }
+  .kb-key.kb-space { flex: 5 1 0; font-size: 17px; color: var(--muted); }
+  .kb-key.kb-go { flex: 2 1 0; background: var(--accent); color: #fff; font-size: 18px; font-weight: 600; }
+  .kb-input { caret-color: transparent; cursor: pointer; }
+  .kb-input.kb-on { outline: 2px solid var(--accent); }
+  @media (max-width: 700px) { .kb { padding: 5px; gap: 4px; } .kb-row { gap: 4px; } .kb-key { height: 46px; font-size: 19px; } .kb-key.kb-wide, .kb-key.kb-go { font-size: 14px; } }
 </style>
 </head>
 <body>
@@ -824,6 +838,69 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
   del(k) { try { localStorage.removeItem(k); } catch {} },
 };
+
+/* ---------- On-screen keyboard for the search boxes (instead of the car's keyboard, which covers the results) ----------
+   Used on touch screens (the car, phones). The box is made read-only so the car's own keyboard never opens. */
+const useOwnKb = () => store.get("own_kb") !== "0" && window.matchMedia && matchMedia("(pointer: coarse)").matches;
+const KB_ROWS = {
+  abc: ["1234567890", "qwertyuiop", "asdfghjkl'", "⇧zxcvbnm⌫"],
+  sym: ["1234567890", "-/:;()£&@\"", "#%*+=_?!,.", "⇧<>[]{}~$⌫"],
+};
+const kb = { el: null, input: null, onEnter: null, shift: false, mode: "abc" };
+function attachKeyboard(input, onEnter) {
+  if (!useOwnKb()) return;
+  input.readOnly = true; input.setAttribute("inputmode", "none"); input.classList.add("kb-input");
+  input.addEventListener("click", e => { e.preventDefault(); kbOpen(input, onEnter); });
+}
+function kbType(ch) {
+  const i = kb.input; if (!i) return;
+  if (ch === "⌫") i.value = i.value.slice(0, -1);
+  else { i.value += kb.shift ? ch.toUpperCase() : ch; if (kb.shift) { kb.shift = false; kbDraw(); } }
+  i.dispatchEvent(new Event("input"));
+}
+function kbDraw() {
+  const box = kb.el; box.replaceChildren();
+  KB_ROWS[kb.mode].forEach(row => {
+    const r = el("div", "kb-row");
+    [...row].forEach(ch => {
+      const k = el("button", "kb-key" + (ch === "⇧" || ch === "⌫" ? " kb-wide" : "") + (ch === "⇧" && kb.shift ? " on" : ""),
+        ch === "⇧" || ch === "⌫" ? ch : (kb.shift ? ch.toUpperCase() : ch));
+      k.onpointerdown = e => { e.preventDefault(); if (ch === "⇧") { kb.shift = !kb.shift; kbDraw(); } else kbType(ch); };
+      r.appendChild(k);
+    });
+    box.appendChild(r);
+  });
+  const r = el("div", "kb-row");
+  const key = (label, cls, fn) => { const k = el("button", "kb-key " + cls, label); k.onpointerdown = e => { e.preventDefault(); fn(); }; r.appendChild(k); };
+  key(kb.mode === "abc" ? "&123" : "ABC", "kb-wide", () => { kb.mode = kb.mode === "abc" ? "sym" : "abc"; kbDraw(); });
+  key("Clear", "kb-wide", () => { kb.input.value = ""; kb.input.dispatchEvent(new Event("input")); });
+  key("space", "kb-space", () => kbType(" "));
+  key("Search", "kb-go", () => { const f = kb.onEnter, i = kb.input; kbClose(); if (f) f(); else if (i) i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); });
+  key("⌄", "kb-wide", kbClose);
+  box.appendChild(r);
+}
+function kbPlace() {
+  if (!kb.el || !kb.input || !kb.input.isConnected) return kbClose();
+  const ir = kb.input.getBoundingClientRect(), pane = kb.input.closest(".spotify, .maps, .radio, .wa, .car") || document.body;
+  const pr = pane.getBoundingClientRect(), H = kb.el.offsetHeight;
+  kb.el.style.left = Math.max(6, pr.left) + "px"; kb.el.style.width = Math.min(pr.width, innerWidth - 12) + "px";
+  // Above the search box if there's room (so the results below stay visible), otherwise just below it
+  const top = ir.top - H - 8 >= 6 ? ir.top - H - 8 : Math.min(ir.bottom + 8, innerHeight - H - 6);
+  kb.el.style.top = top + "px";
+}
+function kbOpen(input, onEnter) {
+  kb.input = input; kb.onEnter = onEnter || null; kb.shift = false;
+  if (!kb.el) { kb.el = el("div", "kb"); document.body.appendChild(kb.el); }
+  kb.el.classList.remove("hidden"); kbDraw(); kbPlace();
+  document.querySelectorAll(".kb-input.kb-on").forEach(x => x.classList.remove("kb-on")); input.classList.add("kb-on");
+}
+function kbClose() {
+  if (kb.el) kb.el.classList.add("hidden");
+  if (kb.input) kb.input.classList.remove("kb-on");
+  kb.input = null;
+}
+document.addEventListener("pointerdown", e => { if (kb.input && !kb.el.contains(e.target) && e.target !== kb.input) kbClose(); }, true);
+window.addEventListener("resize", () => kb.input && kbPlace());
 
 /* ---------- Spotify auth (PKCE) ---------- */
 const REDIRECT = location.origin + location.pathname;
@@ -1522,6 +1599,7 @@ function viewSearch() {
   })));
   drawChips();
   box.placeholder = searchType === "all" ? "Songs, artists, albums, podcasts…" : "Search " + SEARCH_TYPES.find(x => x[0] === searchType)[1].toLowerCase() + "…";
+  attachKeyboard(box);
   put(t, row, chips, results);
   box.oninput = () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch(box.value, results), 450); };
   if (lastQuery) runSearch(lastQuery, results);
@@ -2430,6 +2508,7 @@ waRender(); waLoadChats(); setTimeout(waConnectEvents, 0);
 
 /* ---------- Panel switcher (compact layout) ---------- */
 function setPane(p) {
+  kbClose();
   document.body.classList.toggle("show-wa", p === "wa");
   document.body.classList.toggle("show-car", p === "car");
   document.body.classList.toggle("show-radio", p === "radio");
@@ -2742,6 +2821,7 @@ async function radioShowTab(tab, quiet) {
   } else if (tab === "search") {
     const inp = el("input"); inp.type = "search"; inp.placeholder = "Station name, e.g. Heart, Radio 2, Kiss"; inp.value = radioSearchQ;
     inp.setAttribute("autocapitalize", "off");
+    attachKeyboard(inp);
     const row = el("div", "search-row"); row.appendChild(inp);
     if (waBridge) { const mic = el("button", "btn mic", "🎤"); mic.onclick = () => dictate(inp, mic, true); row.appendChild(mic); }
     const res = el("div"); res.style.marginTop = "10px";
@@ -3618,6 +3698,7 @@ function mapsRender() {
   const go = () => navSearch(inp.value);
   inp.onkeydown = e => { if (e.key === "Enter") go(); };
   inp.oninput = () => { if (viaMic) { viaMic = false; go(); } };
+  attachKeyboard(inp, go);
   row.appendChild(inp);
   if (waBridge) { const mic = el("button", "btn mic", "🎤"); mic.onclick = () => { viaMic = true; dictate(inp, mic, true); }; row.appendChild(mic); }
   row.appendChild(btn("Go", "btn primary", go));
