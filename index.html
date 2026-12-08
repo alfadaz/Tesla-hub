@@ -268,6 +268,8 @@
   .sheet-box { width: min(720px, 96vw); max-height: 88vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line);
     border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
   .sheet-box h3 { margin: 0 0 4px; font-size: 24px; }
+  .lt-stat { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: 16px; }
+  .lt-stat img { width: 56px; height: 56px; border-radius: 8px; flex-shrink: 0; }
   .mt-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 16px; }
   .mt-row .k { color: var(--muted, #888); flex-shrink: 0; }
   .mt-row .v { text-align: right; overflow-wrap: anywhere; }
@@ -1058,7 +1060,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.08-35";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.08-36";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -3598,19 +3600,11 @@ async function radioPollNow() {
   if (radioSt === st) radioNowT = setTimeout(radioPollNow, 20000);
 }
 // Tell the car what's playing (shown in its media player where it supports it)
-const AMBIENT_TEST = [["Green", "#00c853"], ["Yellow", "#ffd600"], ["Purple", "#aa00ff"], ["Cyan", "#00e5ff"]];
-let ambientTest = "";
 function radioMediaMeta() {
   if (!("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
   try {
     const st = radioSt;
-    if (!st) { navigator.mediaSession.metadata = null; ambientTest = ""; return; }
-    if (ambientTest) {
-      const src = new URL("ambient/" + ambientTest.toLowerCase() + ".png?t=" + Date.now(), location.href).href;
-      navigator.mediaSession.metadata = new MediaMetadata({ title: "Ambient test: " + ambientTest, artist: st.name, album: st.name,
-        artwork: [{ src, sizes: "300x300", type: "image/png" }] });
-      return;
-    }
+    if (!st) { navigator.mediaSession.metadata = null; return; }
     const n = radioNow, art = n && n.art ? n.art : (st.logo && /^https?:/i.test(st.logo) ? st.logo.replace(/^http:/i, "https:") : "");
     navigator.mediaSession.metadata = new MediaMetadata({
       title: n ? (n.title || n.artist) : st.name, artist: n ? [n.title ? n.artist : "", st.name].filter(Boolean).join(" · ") : "Live radio",
@@ -4695,20 +4689,13 @@ function openSettings() {
     kc.appendChild(kseg);
     kc.appendChild(el("div", "s", "The hub keyboard appears above the search box so the results stay visible."));
     n.push(kc);
-    // Ambient light test: does the car's "Match album art colour" follow the picture the hub sends?
-    const ac = el("div", "nav-card"); ac.appendChild(el("div", "nav-dest", "Ambient light test"));
-    ac.appendChild(el("div", "s", "Set the car's ambient lights to \u2018Match album art colour\u2019 and play a radio station, then tap a colour. If the lights change, the hub can control them."));
-    const ar = el("div", "map-actions"); ar.style.marginTop = "10px";
-    const aStat = el("div", "s"); aStat.style.marginTop = "8px";
-    AMBIENT_TEST.forEach(([name, hex]) => {
-      const b = btn(name, "btn", () => {
-        if (!radioIsPlaying()) { toast("Play a radio station first — the car only reads the picture while the hub is playing"); return; }
-        ambientTest = name; radioMediaMeta(); aStat.textContent = "Sent a plain " + name.toLowerCase() + " picture to the car. Give it a few seconds.";
-      });
-      b.style.borderLeft = "10px solid " + hex; ar.appendChild(b);
-    });
-    ar.appendChild(btn("Back to normal", "btn", () => { ambientTest = ""; radioMediaMeta(); aStat.textContent = "Back to the station's own picture."; }));
-    ac.append(ar, aStat); n.push(ac);
+    // Spotify light test: do the ambient lights follow Spotify album art when the hub picks the track?
+    const ltc = el("div", "nav-card"); ltc.appendChild(el("div", "nav-dest", "Spotify light test"));
+    ltc.appendChild(el("div", "s", "With the ambient lights on \u2018Match album art colour\u2019, this plays three tracks with plain coloured covers on Spotify for 10 seconds each, then puts your music back."));
+    const ltr = el("div", "map-actions"); ltr.style.marginTop = "10px";
+    const ltStat = el("div", "lt-stat");
+    ltr.appendChild(btn("▶ Run the light test", "btn primary", e => spotifyLightTest(ltStat, e.currentTarget)));
+    ltc.append(ltr, ltStat); n.push(ltc);
     // Camera + microphone test
     const mc = el("div", "nav-card"); mc.appendChild(el("div", "nav-dest", "Camera & microphone"));
     mc.appendChild(el("div", "s", "Check what the car's browser lets the hub use: record and play back the microphone, and see the cabin camera and its details."));
@@ -4738,6 +4725,72 @@ function openSettings() {
   draw(); sh.appendChild(box); document.body.appendChild(sh);
 }
 $("swSettings").onclick = openSettings;
+
+/* ---------- Spotify light test ----------
+   The car's "Match album art colour" ignores the browser's picture but follows Spotify's album art.
+   Find tracks whose covers are one strong colour ("green noise" and so on), play each briefly, then
+   put back whatever was playing before. */
+function artColour(url) {
+  return new Promise(res => {
+    const i = new Image(); i.crossOrigin = "anonymous";
+    const t = setTimeout(() => res(null), 6000);
+    i.onload = () => { clearTimeout(t);
+      try {
+        const c = document.createElement("canvas"); c.width = c.height = 24; const x = c.getContext("2d");
+        x.drawImage(i, 0, 0, 24, 24); const d = x.getImageData(0, 0, 24, 24).data;
+        let r = 0, g = 0, b = 0, n = 0, dev = 0;
+        for (let k = 0; k < d.length; k += 4) { r += d[k]; g += d[k + 1]; b += d[k + 2]; n++; }
+        r /= n; g /= n; b /= n;
+        for (let k = 0; k < d.length; k += 4) dev += Math.abs(d[k] - r) + Math.abs(d[k + 1] - g) + Math.abs(d[k + 2] - b);
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        res({ r, g, b, sat: mx ? (mx - mn) / mx : 0, plain: dev / n < 60 });
+      } catch { res(null); } };
+    i.onerror = () => { clearTimeout(t); res(null); };
+    i.src = url;
+  });
+}
+const LIGHT_TESTS = [["Green", "green noise", [0, 200, 60]], ["Pink", "pink noise", [255, 80, 170]], ["Blue", "blue noise", [40, 90, 255]]];
+async function spotifyLightTest(stat, button) {
+  const say = (t, img) => { stat.replaceChildren(); if (img) { const im = el("img"); im.src = img; im.alt = ""; stat.appendChild(im); } stat.appendChild(el("span", null, t)); };
+  button.disabled = true;
+  let before = null;
+  try {
+    say("Finding tracks with plain coloured covers…");
+    const cur = await api("/me/player").catch(() => null);
+    if (cur && cur.item) before = { uri: cur.item.uri, ctx: cur.context && cur.context.uri, pos: cur.progress_ms || 0, playing: cur.is_playing };
+    const picks = [];
+    for (const [name, q, want] of LIGHT_TESTS) {
+      const r = await api("/search?type=track&limit=20&market=GB&q=" + encodeURIComponent(q));
+      let best = null;
+      for (const t of (r && r.tracks && r.tracks.items) || []) {
+        const url = imgOf(t); if (!url) continue;
+        const c = await artColour(url);
+        if (!c) { if (!best) best = { t, url, score: 1e9 }; continue; }
+        const score = Math.hypot(c.r - want[0], c.g - want[1], c.b - want[2]) + (c.plain ? 0 : 120) + (1 - c.sat) * 100;
+        if (!best || score < best.score) best = { t, url, score };
+        if (score < 80) break;
+      }
+      if (best) picks.push({ name, ...best });
+    }
+    if (!picks.length) throw new Error("Couldn't find any suitable tracks");
+    for (const p of picks) {
+      say(p.name + ": " + p.t.name + " — watch the lights (10 s)", p.url);
+      await playOn({ uris: [p.t.uri] });
+      await sleepMs(10000);
+    }
+    say("Putting your music back…");
+  } catch (e) { say("The test stopped: " + (e.message || e)); }
+  try {
+    if (before) {
+      if (before.ctx) await playOn({ context_uri: before.ctx, offset: { uri: before.uri }, position_ms: before.pos });
+      else await playOn({ uris: [before.uri], position_ms: before.pos });
+      if (!before.playing) { await sleepMs(800); await api("/me/player/pause", "PUT").catch(() => {}); }
+    } else await api("/me/player/pause", "PUT").catch(() => {});
+    if (!/stopped/.test(stat.textContent)) say("Done. Did the lights change for each colour?");
+  } catch (e) { say("Couldn't put your music back: " + (e.message || e)); }
+  setTimeout(refresh, 800);
+  button.disabled = false;
+}
 
 /* ---------- Camera & microphone test (Tesla 2026.26+ lets websites use the cabin camera and mic) ---------- */
 function openMediaTest() {
