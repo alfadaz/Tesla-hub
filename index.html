@@ -1060,7 +1060,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.08-37";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.08-38";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -4753,11 +4753,20 @@ const LIGHT_TESTS = [["Green", "green noise", [0, 200, 60]], ["Pink", "pink nois
 async function spotifyLightTest(stat, button) {
   const say = (t, img) => { stat.replaceChildren(); if (img) { const im = el("img"); im.src = img; im.alt = ""; stat.appendChild(im); } stat.appendChild(el("span", null, t)); };
   button.disabled = true;
-  let before = null;
+  let before = null, dev = null;
+  const playHere = async body => { if (typeof radioStop === "function") radioStop(); await api("/me/player/play?device_id=" + encodeURIComponent(dev), "PUT", body); };
   try {
     say("Finding tracks with plain coloured covers…");
     const cur = await api("/me/player").catch(() => null);
     if (cur && cur.item) before = { uri: cur.item.uri, ctx: cur.context && cur.context.uri, pos: cur.progress_ms || 0, playing: cur.is_playing };
+    // Play on whatever Spotify is using right now (the car); otherwise pick the car from the device list
+    dev = cur && cur.device && cur.device.id;
+    if (!dev) {
+      const ds = ((await api("/me/player/devices").catch(() => null)) || {}).devices || [];
+      const d = ds.find(x => x.is_active) || ds.find(x => /tesla|model|car/i.test(x.name || "")) || ds[0];
+      dev = d && d.id;
+    }
+    if (!dev) throw new Error("Spotify isn't open anywhere — start something playing in the car's Spotify first");
     const picks = [];
     for (const [name, q, want] of LIGHT_TESTS) {
       // Spotify allows at most 10 results per search here, so look at two pages
@@ -4780,17 +4789,18 @@ async function spotifyLightTest(stat, button) {
     if (!picks.length) throw new Error("Couldn't find any suitable tracks");
     for (const p of picks) {
       say(p.name + ": " + p.t.name + " — watch the lights (10 s)", p.url);
-      await playOn({ uris: [p.t.uri] });
+      await playHere({ uris: [p.t.uri] });
       await sleepMs(10000);
     }
     say("Putting your music back…");
   } catch (e) { say("The test stopped: " + (e.message || e)); }
   try {
-    if (before) {
-      if (before.ctx) await playOn({ context_uri: before.ctx, offset: { uri: before.uri }, position_ms: before.pos });
-      else await playOn({ uris: [before.uri], position_ms: before.pos });
+    if (before && dev) {
+      if (before.ctx) await playHere({ context_uri: before.ctx, offset: { uri: before.uri }, position_ms: before.pos })
+        .catch(() => playHere({ uris: [before.uri], position_ms: before.pos }));      // e.g. a context that can't be resumed
+      else await playHere({ uris: [before.uri], position_ms: before.pos });
       if (!before.playing) { await sleepMs(800); await api("/me/player/pause", "PUT").catch(() => {}); }
-    } else await api("/me/player/pause", "PUT").catch(() => {});
+    } else if (dev) await api("/me/player/pause", "PUT").catch(() => {});
     if (!/stopped/.test(stat.textContent)) say("Done. Did the lights change for each colour?");
   } catch (e) { say("Couldn't put your music back: " + (e.message || e)); }
   setTimeout(refresh, 800);
