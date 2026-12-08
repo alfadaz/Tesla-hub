@@ -1048,7 +1048,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.08-30";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.08-31";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -2539,7 +2539,7 @@ async function readAloud(c) {
     bnTimer = setTimeout(hideBanner, 3000);
   }
 }
-let curAudio = null, speechStopped = false;
+let curAudio = null, speechStopped = false, speechEndedAt = 0;
 function stopSpeech() {
   speechStopped = true;
   if (curAudio) { try { curAudio.pause(); } catch {} }
@@ -2568,7 +2568,7 @@ async function speakText(text) {
         if (speechStopped) { URL.revokeObjectURL(url); return; }
         curAudio = a;
         await new Promise(res => { a.onended = a.onerror = a.onpause = res; a.play().catch(res); setTimeout(res, 60000); });
-        curAudio = null;
+        curAudio = null; speechEndedAt = Date.now();
         URL.revokeObjectURL(url);
         return;
       }
@@ -2597,7 +2597,7 @@ async function duckSpotify() {
 async function unduckSpotify() {
   const m = duckMode; duckMode = null;
   if (!m) return;
-  if (m.radioVol != null) { radioAudio.volume = m.radioVol; return; }
+  if (m.radioVol != null) { radioAudio.volume = m.radioVol; if (radioSt && radioAudio.paused && !radioUserPaused) radioAutoResume("pause"); return; }
   try {
     if (m.vol != null) await api("/me/player/volume?volume_percent=" + m.vol, "PUT");
     else if (m.paused) await playOn();
@@ -3460,17 +3460,38 @@ function loadHls() {
     document.head.appendChild(sc);
   });
 }
+// Keep the radio going: if the car's browser pauses it (e.g. when a spoken direction plays) or the
+// stream drops on a weak mobile signal, reconnect — unless you paused or stopped it yourself
+let radioUserPaused = false, radioDetaching = false, radioRetries = [], radioResumeT = 0;
+function radioAutoResume(why) {
+  clearTimeout(radioResumeT);
+  radioResumeT = setTimeout(() => {
+    const st = radioSt;
+    if (!st || radioUserPaused || !radioAudio.paused && why !== "error") return;
+    if (curAudio || dict) { radioAutoResume(why); return; }            // wait for speech / talk to text to finish
+    const now = Date.now(); radioRetries = radioRetries.filter(t => now - t < 120000);
+    if (radioRetries.length >= 6) { toast(st.name + " stopped playing"); radioDetach(); radioSt = null; radioRenderNow(); return; }
+    radioRetries.push(now);
+    radioState = "Reconnecting…"; radioRenderNow();
+    radioPlay(st, true);
+  }, why === "error" ? 2000 + radioRetries.length * 1500 : 1200);
+}
 function radioDetach() {
+  radioDetaching = true;
   if (radioHls) { try { radioHls.destroy(); } catch {} radioHls = null; }
   radioAudio.pause(); radioAudio.removeAttribute("src");
   try { radioAudio.load(); } catch {}
+  radioDetaching = false;
 }
 function radioStop() {
+  clearTimeout(radioResumeT);
   if (!radioSt) return;
   radioDetach(); radioSt = null; radioState = "";
   radioRenderNow(); if (radioTab !== "search") radioShowTab(radioTab, true);
 }
-async function radioPlay(st) {
+async function radioPlay(st, retry) {
+  clearTimeout(radioResumeT); radioUserPaused = false;
+  if (!retry) radioRetries = [];
   radioDetach();
   radioSt = st; radioCounted = false; radioState = "Connecting…";
   radioRenderNow(); if (radioTab !== "search") radioShowTab(radioTab, true);
@@ -3491,6 +3512,7 @@ async function radioPlay(st) {
     await radioAudio.play();
   } catch (e) {
     if (radioSt !== st) return;
+    if (retry) { radioAutoResume("error"); return; }
     toast("Couldn't play " + st.name + (insecure ? " (check the PC is on)" : ""));
     radioDetach(); radioSt = null; radioRenderNow(); return;
   }
@@ -3508,11 +3530,15 @@ radioAudio.addEventListener("playing", () => {
   radioRenderNow();
 });
 radioAudio.addEventListener("waiting", () => { if (radioSt) { radioState = "Buffering…"; radioRenderNow(); } });
-radioAudio.addEventListener("pause", () => radioRenderNow());
+// A pause while the hub is speaking (or just after) was caused by the speech, so undo it; any other
+// pause came from you (e.g. the car's own media controls), so leave it
+radioAudio.addEventListener("pause", () => { radioRenderNow();
+  if (radioSt && !radioDetaching && !radioUserPaused && (curAudio || Date.now() - speechEndedAt < 4000)) radioAutoResume("pause"); });
+radioAudio.addEventListener("stalled", () => { if (radioSt && !radioUserPaused) setTimeout(() => { if (radioSt && radioState === "Buffering…") radioAutoResume("error"); }, 8000); });
 radioAudio.addEventListener("error", () => {
   if (!radioSt || (!radioAudio.getAttribute("src") && !radioHls)) return;
   if (radioAudio.error && radioAudio.error.code === 1) return;          // aborted on purpose (switching station)
-  toast(radioSt.name + " stopped playing"); radioDetach(); radioSt = null; radioRenderNow();
+  radioAutoResume("error");
 });
 setInterval(() => {                                     // listening time for "My top"
   if (radioIsPlaying() && radioState === "Live" && radioStats[radioSt.id]) { radioStats[radioSt.id].secs = (radioStats[radioSt.id].secs || 0) + 15; saveRadio(); }
@@ -3529,7 +3555,7 @@ function radioRenderNow() {
   $("rnPlay").textContent = radioAudio.paused ? "▶" : "⏸";
   $("rnFav").textContent = isFav(st.id) ? "★" : "☆";
 }
-$("rnPlay").onclick = () => { if (!radioSt) return; if (radioAudio.paused) radioPlay(radioSt); else { radioAudio.pause(); radioRenderNow(); } };
+$("rnPlay").onclick = () => { if (!radioSt) return; if (radioAudio.paused) radioPlay(radioSt); else { radioUserPaused = true; radioAudio.pause(); radioRenderNow(); } };
 $("rnStop").onclick = () => radioStop();
 $("rnFav").onclick = () => { if (radioSt) toggleFav(radioSt); };
 $("rnVol").oninput = e => { radioAudio.volume = e.target.value / 100; store.set("radio_vol", e.target.value); };
