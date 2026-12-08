@@ -1060,7 +1060,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.08-36";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.08-37";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -4760,9 +4760,14 @@ async function spotifyLightTest(stat, button) {
     if (cur && cur.item) before = { uri: cur.item.uri, ctx: cur.context && cur.context.uri, pos: cur.progress_ms || 0, playing: cur.is_playing };
     const picks = [];
     for (const [name, q, want] of LIGHT_TESTS) {
-      const r = await api("/search?type=track&limit=20&market=GB&q=" + encodeURIComponent(q));
+      // Spotify allows at most 10 results per search here, so look at two pages
+      const items = [];
+      for (const off of [0, 10]) {
+        const r = await api("/search?type=track&limit=10&offset=" + off + "&market=GB&q=" + encodeURIComponent(q)).catch(() => null);
+        items.push(...((r && r.tracks && r.tracks.items) || []));
+      }
       let best = null;
-      for (const t of (r && r.tracks && r.tracks.items) || []) {
+      for (const t of items) {
         const url = imgOf(t); if (!url) continue;
         const c = await artColour(url);
         if (!c) { if (!best) best = { t, url, score: 1e9 }; continue; }
