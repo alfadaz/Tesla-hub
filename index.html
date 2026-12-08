@@ -268,8 +268,6 @@
   .sheet-box { width: min(720px, 96vw); max-height: 88vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--line);
     border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
   .sheet-box h3 { margin: 0 0 4px; font-size: 24px; }
-  .lt-stat { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: 16px; }
-  .lt-stat img { width: 56px; height: 56px; border-radius: 8px; flex-shrink: 0; }
   .mt-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 16px; }
   .mt-row .k { color: var(--muted, #888); flex-shrink: 0; }
   .mt-row .v { text-align: right; overflow-wrap: anywhere; }
@@ -317,6 +315,18 @@
   .nav-fab { width: 60px; height: 60px; border-radius: 50%; border: none; background: var(--fab); color: var(--text); font-size: 28px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.4); }
   .nav-fab.on { color: var(--accent); box-shadow: 0 0 0 3px var(--accent), 0 4px 14px rgba(0,0,0,.4); }
   .nav-fabs.left { right: auto; left: 12px; }
+  /* Speed limit sign and camera alert (bottom right of the map) */
+  .nav-ovl { position: absolute; right: 12px; bottom: 26px; z-index: 520; display: flex; flex-direction: row-reverse; align-items: center; gap: 10px; pointer-events: none; }
+  .nav-limit { width: 74px; height: 74px; border-radius: 50%; background: #fff; border: 9px solid #d4202a; box-sizing: border-box; display: grid; place-items: center;
+    font: 800 28px/1 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #111; box-shadow: 0 3px 12px rgba(0,0,0,.35); letter-spacing: -1px; }
+  .nav-limit.over { background: #d4202a; color: #fff; animation: limpulse 1s ease-in-out infinite; }
+  @keyframes limpulse { 50% { transform: scale(1.08); } }
+  .nav-alert { background: #111c; color: #fff; border-radius: 14px; padding: 8px 12px; font-size: 18px; font-weight: 700; box-shadow: 0 3px 12px rgba(0,0,0,.35); white-space: nowrap; }
+  .nav-alert.cam { background: #f5b301; color: #111; }
+  .nav-xmk { font-size: 22px; line-height: 1; text-align: center; transform: rotate(var(--mrot, 0deg)); filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+  .nav-xmk.cam { font-size: 18px; background: #f5b301; border-radius: 8px; padding: 3px; }
+  .nav-inc-line { font-size: 16px; font-weight: 700; padding: 6px 10px; border-radius: 10px; background: rgba(229,72,77,.16); color: var(--text); }
+  .nav-inc-line.minor { background: rgba(245,179,1,.16); }
   .nav-fab { display: grid; place-items: center; padding: 0; }
   .nav-fab svg { display: block; color: var(--text); }
   .nav-close { display: none; position: absolute; top: 14px; right: 14px; z-index: 501; width: 68px; height: 68px; font-size: 30px; }
@@ -1060,7 +1070,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.08-38";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.08-39";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -3823,9 +3833,11 @@ function navApplyView() {
     navMapEl.style.setProperty("width", D + "px", "important"); navMapEl.style.setProperty("height", D + "px", "important");
     navMapEl.style.left = Math.round((W - D) / 2) + "px"; navMapEl.style.top = Math.round((H - D) / 2) + "px";
     navMapEl.style.transform = (tilt ? "perspective(" + Math.round(D * 0.9) + "px) rotateX(52deg) " : "") + "rotate(" + (-nav.viewHeading) + "deg)";
+    navMapEl.style.setProperty("--mrot", nav.viewHeading + "deg");
     key = [W, H, D, tilt].join(",");
   } else {
     // Undo only what the driving view set (Leaflet keeps its own inline styles on the map, which must stay)
+    navMapEl.style.removeProperty("--mrot");
     navMapWrap.style.height = ""; ["width", "height", "left", "top", "transform"].forEach(k => navMapEl.style.removeProperty(k));
   }
   if (key !== navViewKey) { navViewKey = key; navMap.invalidateSize({ pan: false }); }
@@ -4177,6 +4189,12 @@ function navSettings() {
     row.appendChild(btn("🔊 Test voice", "btn", () => { unlockAudio(); speechStopped = false; navSayTest(); }));
     row.appendChild(btn(navDuck ? "✓ Lower music for directions" : "Lower music for directions", "btn" + (navDuck ? " on" : ""), () => { navDuck = !navDuck; store.set("nav_duck", navDuck ? "1" : "0"); draw(); }));
     n.push(row);
+    const row2 = el("div", "map-actions");
+    const tog = (on, label, key, set) => btn((on ? "✓ " : "") + label, "btn" + (on ? " on" : ""), () => { set(!on); store.set(key, !on ? "1" : "0"); navXtraRefresh(); draw(); });
+    row2.append(tog(navSpeedOn, "Speed limit", "nav_speed", v => navSpeedOn = v),
+      tog(navCamsOn, "📷 Speed cameras", "nav_cams", v => navCamsOn = v),
+      tog(navIncOn, "⚠️ Accidents & incidents", "nav_inc", v => navIncOn = v));
+    n.push(row2);
     [["home", "🏠", "Home"], ["work", "💼", "Work"]].forEach(([role, ic, label]) => {
       const pl = favRole(role), c = el("div", "nav-card");
       c.appendChild(el("div", "nav-dest", ic + " " + label));
@@ -4429,6 +4447,195 @@ if (window.ResizeObserver) {
     clearTimeout(rzT); rzT = setTimeout(() => { navViewKey = ""; navMap.invalidateSize({ pan: false }); if (nav.active && nav.follow) navUpdateCar(); else navApplyView(); }, 80);
   }).observe(navMapWrap);
 }
+/* --- Speed limit (TomTom), speed cameras (OpenStreetMap) and accidents / incidents (TomTom) --- */
+let navSpeedOn = store.get("nav_speed") !== "0", navCamsOn = store.get("nav_cams") !== "0", navIncOn = store.get("nav_inc") !== "0";
+const navXtra = { limit: null, limAt: null, limT: 0, limBusy: false,
+  cams: [], camAt: null, camT: 0, camBusy: false, incs: [], incAt: null, incT: 0, incBusy: false, incKey: "",
+  layer: null, matchedFor: null, aheadCam: null, aheadInc: null, said: new Set() };
+const navOverlay = el("div", "nav-ovl");
+navMapWrap.appendChild(navOverlay);
+const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+// TomTom incident types → icon, name, how serious
+const INC_TYPES = { 1: ["💥", "Accident", 1], 2: ["🌫", "Fog", 0], 3: ["⚠️", "Hazard", 1], 4: ["🌧", "Heavy rain", 0], 5: ["🧊", "Ice", 1],
+  6: ["🚗", "Queue", 0], 7: ["🚧", "Lane closed", 0], 8: ["⛔", "Road closed", 1], 9: ["🚧", "Roadworks", 0], 10: ["💨", "Strong wind", 0],
+  11: ["🌊", "Flooding", 1], 14: ["🛻", "Broken-down vehicle", 0] };
+const navMph = p => p && p.speed != null ? p.speed * 2.23694 : null;
+const navXtraVisible = () => navMap && (nav.active || document.body.classList.contains("show-maps"));
+
+async function navFetchLimit(p) {
+  if (!ttKey || navXtra.limBusy) return;
+  navXtra.limBusy = true;
+  try {
+    const h = Number.isFinite(p.heading) ? "&heading=" + Math.round(p.heading) : "";
+    const r = await fetch(TT + "search/2/reverseGeocode/" + p.lat.toFixed(6) + "," + p.lon.toFixed(6) + ".json?returnSpeedLimit=true&radius=40" + h + "&key=" + encodeURIComponent(ttKey));
+    const j = await r.json();
+    const a = j.addresses && j.addresses[0] && j.addresses[0].address;
+    const sl = a && a.speedLimit;
+    let mph = null;
+    if (sl) { const v = parseFloat(sl); if (v > 0) mph = /KPH|KMH/i.test(sl) ? Math.round(v / 1.609344 / 5) * 5 : Math.round(v); }
+    navXtra.limit = mph; navXtra.limAt = { lat: p.lat, lon: p.lon }; navXtra.limT = Date.now();
+  } catch { navXtra.limT = Date.now(); }
+  finally { navXtra.limBusy = false; navRenderOverlay(); }
+}
+
+async function navFetchCams(p) {
+  navXtra.camBusy = true; navXtra.camT = Date.now();
+  const bb = [p.lat - 0.15, p.lon - 0.25, p.lat + 0.15, p.lon + 0.25].map(x => x.toFixed(4)).join(",");
+  const q = '[out:json][timeout:25];(node["highway"="speed_camera"](' + bb + ');node["enforcement"="maxspeed"](' + bb + '););out body;';
+  for (const u of OVERPASS) {
+    try {
+      const r = await fetch(u, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+      if (!r.ok) continue;
+      const j = await r.json(), out = [];
+      for (const e of j.elements || []) {
+        if (e.lat == null || out.some(c => geoDist(c, e) < 30)) continue;
+        const t = e.tags || {};
+        out.push({ id: "c" + e.id, lat: e.lat, lon: e.lon, limit: parseInt(t.maxspeed, 10) || null });
+      }
+      navXtra.cams = out; navXtra.camAt = { lat: p.lat, lon: p.lon }; navXtra.matchedFor = null;
+      break;
+    } catch {}
+  }
+  navXtra.camBusy = false; navDrawXtras();
+}
+
+function navIncBox(p) {
+  const r = nav.active && nav.route;
+  if (r) {
+    let a = 90, b = 180, c = -90, d = -180;
+    r.coords.forEach(q => { a = Math.min(a, q.lat); b = Math.min(b, q.lon); c = Math.max(c, q.lat); d = Math.max(d, q.lon); });
+    const km2 = (c - a) * 111 * (d - b) * 111 * Math.cos(rad((a + c) / 2));
+    if (km2 < 9000) return { box: [b - 0.02, a - 0.02, d + 0.02, c + 0.02], key: "route" };
+  }
+  return { box: [p.lon - 0.3, p.lat - 0.2, p.lon + 0.3, p.lat + 0.2], key: "here" };
+}
+async function navFetchIncs(p) {
+  if (!ttKey) return;
+  navXtra.incBusy = true; navXtra.incT = Date.now();
+  const { box, key } = navIncBox(p);
+  const fields = "{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description},from,to,delay,roadNumbers}}}";
+  try {
+    const r = await fetch(TT + "traffic/services/5/incidentDetails?bbox=" + box.map(x => x.toFixed(4)).join(",") + "&fields=" + encodeURIComponent(fields) +
+      "&language=en-GB&timeValidityFilter=present&key=" + encodeURIComponent(ttKey));
+    if (r.ok) {
+      const j = await r.json(), out = [];
+      for (const it of j.incidents || []) {
+        const pr = it.properties || {}, ty = INC_TYPES[pr.iconCategory];
+        if (!ty || !it.geometry) continue;
+        const delay = pr.delay || 0;
+        if (pr.iconCategory === 6 && delay < 300 && (pr.magnitudeOfDelay || 0) < 3) continue;      // ordinary queues show on the traffic layer
+        const g = it.geometry, pts = (g.type === "Point" ? [g.coordinates] : g.coordinates || []).map(c => ({ lat: c[1], lon: c[0] }));
+        if (!pts.length) continue;
+        const desc = ((pr.events || []).map(e => e.description).filter(Boolean)[0] || "");
+        out.push({ id: "i" + pr.id, icon: ty[0], label: ty[1], major: !!ty[2] || (pr.magnitudeOfDelay || 0) >= 3, delay, desc: desc.toLowerCase() === ty[1].toLowerCase() ? "" : desc,
+          road: (pr.roadNumbers || []).join("/"), from: pr.from || "", to: pr.to || "", pts });
+      }
+      navXtra.incs = out; navXtra.incAt = { lat: p.lat, lon: p.lon }; navXtra.incKey = key + (nav.route ? nav.route.total : ""); navXtra.matchedFor = null;
+    }
+  } catch {}
+  navXtra.incBusy = false; navDrawXtras();
+}
+
+// Where along the route is each camera / incident? (once per route and download)
+function navMatchRoute() {
+  const r = nav.active && nav.route;
+  if (!r || navXtra.matchedFor === r) return;
+  navXtra.matchedFor = r;
+  const near = (pt, tol) => {
+    let best = null;
+    for (let i = 0; i < r.coords.length - 1; i++) {
+      const a = r.coords[i], b = r.coords[i + 1];
+      if (Math.abs(a.lat - pt.lat) > 0.01 && Math.abs(b.lat - pt.lat) > 0.01) continue;
+      if (Math.abs(a.lon - pt.lon) > 0.016 && Math.abs(b.lon - pt.lon) > 0.016) continue;
+      const pr = projectOnSeg(pt, a, b);
+      if (pr.d < tol && (!best || pr.d < best.d)) best = { d: pr.d, along: r.cum[i] + pr.t * (r.cum[i + 1] - r.cum[i]) };
+    }
+    return best ? best.along : null;
+  };
+  navXtra.cams.forEach(c => { c.along = near(c, 30); });
+  navXtra.incs.forEach(x => { let al = null; for (const pt of x.pts) { const v = near(pt, 50); if (v != null && (al == null || v < al)) al = v; } x.along = al; });
+}
+
+function navDrawXtras() {
+  if (!navMap) return;
+  if (!navXtra.layer) navXtra.layer = L.layerGroup().addTo(navMap);
+  navXtra.layer.clearLayers();
+  if (navCamsOn) navXtra.cams.forEach(c => L.marker([c.lat, c.lon], { icon: L.divIcon({ className: "", html: '<div class="nav-xmk cam">📷</div>', iconSize: [28, 28], iconAnchor: [14, 14] }), zIndexOffset: 300 })
+    .on("click", () => toast("📷 Speed camera" + (c.limit ? " · " + c.limit + " mph" : ""))).addTo(navXtra.layer));
+  if (navIncOn) navXtra.incs.forEach(x => L.marker([x.pts[0].lat, x.pts[0].lon], { icon: L.divIcon({ className: "", html: '<div class="nav-xmk">' + x.icon + "</div>", iconSize: [30, 30], iconAnchor: [15, 15] }), zIndexOffset: 400 })
+    .on("click", () => toast([x.icon + " " + x.label, x.road, x.desc, x.from && x.to ? x.from + " → " + x.to : "", x.delay >= 60 ? "+" + Math.round(x.delay / 60) + " min delay" : ""].filter(Boolean).join(" · "))).addTo(navXtra.layer));
+}
+
+function navRenderOverlay() {
+  const n = [], p = navHere();
+  const fresh = navXtra.limit && navXtra.limAt && p && geoDist(navXtra.limAt, p) < 1500 && Date.now() - navXtra.limT < 600000;
+  if (navSpeedOn && fresh) {
+    const mph = navMph(nav.pos), lim = navXtra.limit;
+    const over = mph != null && lim < 70 && mph > lim * 1.05 + 2 || mph != null && lim >= 70 && mph > lim + 4;
+    const sign = el("div", "nav-limit" + (over ? " over" : ""), String(lim));
+    n.push(sign);
+  }
+  const ac = navXtra.aheadCam;
+  if (navCamsOn && ac) n.push(el("div", "nav-alert cam", "📷 " + fmtDist(ac.dist) + (ac.cam.limit ? " · " + ac.cam.limit : "")));
+  navOverlay.replaceChildren(...n);
+}
+
+function navXtraTick() {
+  if (!navXtraVisible()) return;
+  const p = navHere(); if (!p || !nav.pos) return;
+  const now = Date.now();
+  // Speed limit: look it up every 200 m (500 m on fast roads), or after 30 s once you've moved
+  if (navSpeedOn && ttKey) {
+    const moved = navXtra.limAt ? geoDist(navXtra.limAt, p) : 1e9, age = now - navXtra.limT;
+    if (!navXtra.limBusy && age > 4000 && (moved > ((navXtra.limit || 30) >= 60 ? 500 : 200) || (moved > 40 && age > 30000))) navFetchLimit(p);
+  }
+  // Cameras for 15 km around you; fetched again after 10 km or an hour (2 minutes after a failure)
+  if (navCamsOn && !navXtra.camBusy) {
+    const moved = navXtra.camAt ? geoDist(navXtra.camAt, p) : 1e9;
+    if ((moved > 10000 && now - navXtra.camT > (navXtra.camAt ? 30000 : 120000)) || now - navXtra.camT > 3600000) navFetchCams(p);
+  }
+  // Incidents: along the route (or 20 km around you), refreshed every 3 minutes
+  if (navIncOn && ttKey && !navXtra.incBusy) {
+    const { key } = navIncBox(p), k = key + (nav.active && nav.route ? nav.route.total : "");
+    const moved = navXtra.incAt ? geoDist(navXtra.incAt, p) : 1e9;
+    if (now - navXtra.incT > 180000 || k !== navXtra.incKey && now - navXtra.incT > 10000 || key === "here" && moved > 12000 && now - navXtra.incT > 30000) navFetchIncs(p);
+  }
+  // What's coming up?
+  let cam = null, inc = null;
+  const r = nav.active && nav.route && !nav.offCount ? nav.route : null;
+  const spd = (nav.pos && nav.pos.speed) || 0;
+  if (r) {
+    navMatchRoute();
+    const range = Math.max(500, spd * 30);
+    if (navCamsOn) for (const c of navXtra.cams) { if (c.along == null) continue; const d = c.along - nav.along; if (d > -5 && d < range && (!cam || d < cam.dist)) cam = { cam: c, dist: Math.max(0, d) }; }
+    if (navIncOn) for (const x of navXtra.incs) { if (x.along == null) continue; const d = x.along - nav.along; if (d > 0 && d < 30 * MI && (!inc || d < inc.dist)) inc = { inc: x, dist: d }; }
+  } else if (navCamsOn && Number.isFinite(p.heading) && spd > 3) {
+    // Not navigating: cameras within 600 m roughly straight ahead
+    for (const c of navXtra.cams) {
+      const d = geoDist(p, c); if (d > 600) continue;
+      const diff = Math.abs(((geoBearing(p, c) - p.heading) + 540) % 360 - 180);
+      if (diff < 25 && (!cam || d < cam.dist)) cam = { cam: c, dist: d };
+    }
+  }
+  // Spoken warnings, once each
+  if (cam && !navXtra.said.has(cam.cam.id) && cam.dist < Math.max(400, spd * 20)) {
+    navXtra.said.add(cam.cam.id); navSay("Speed camera ahead" + (cam.cam.limit ? ", " + cam.cam.limit + " miles an hour" : "") + ".");
+  }
+  if (inc && !navXtra.said.has(inc.inc.id) && inc.dist < (spd > 22 ? 2 * MI : MI) && inc.inc.major) {
+    navXtra.said.add(inc.inc.id); navSay(inc.inc.label + " ahead, " + sayDist(inc.dist).replace(/^In /, "in ") + ".");
+  }
+  const incChanged = (inc && inc.inc.id + Math.round(inc.dist / 100)) !== (navXtra.aheadInc && navXtra.aheadInc.inc.id + Math.round(navXtra.aheadInc.dist / 100));
+  navXtra.aheadCam = cam; navXtra.aheadInc = inc;
+  navRenderOverlay();
+  if (incChanged && nav.active) navRenderLive();
+}
+function navXtraRefresh() {
+  if (!navCamsOn) navXtra.aheadCam = null;
+  if (!navIncOn) navXtra.aheadInc = null;
+  navXtra.incT = 0; navXtra.limT = 0; navXtra.limAt = null; navXtra.camT = navXtra.cams.length ? Date.now() : 0;
+  navDrawXtras(); navRenderOverlay(); if (nav.active) navRenderLive();
+}
+setInterval(() => { try { navXtraTick(); } catch (e) { console.warn(e); } }, 1000);
 function navRenderFollow() { navFollowBtn.classList.toggle("on", !!nav.follow); if (navMap) navApplyView(); }
 function navSwitcherLabel() {
   document.querySelectorAll('.switcher button[data-pane="maps"], .seg button[data-pane="maps"]').forEach(b => {
@@ -4457,6 +4664,9 @@ function navRenderLive() {
     row.append(ar, tx); top.push(row);
     if (after && after.at - (m ? m.at : 0) < 250 && nav.next > 0) top.push(el("div", "nav-then", "Then " + navArrow(after) + " " + lc(after.text.replace(/\.$/, ""))));
   }
+  const ai = navXtra.aheadInc;
+  if (ai && !nav.arrived) top.push(el("div", "nav-inc-line" + (ai.inc.major ? "" : " minor"),
+    ai.inc.icon + " " + ai.inc.label + " ahead · " + fmtDist(ai.dist) + (ai.inc.delay >= 60 ? " · +" + Math.round(ai.inc.delay / 60) + " min" : "") + (ai.inc.desc ? " · " + ai.inc.desc : "")));
   if (nav.pos && nav.pos.src === "car") top.push(el("div", "nav-src", "No GPS from the browser right now — using the car's location (every 10 s)"));
   navTop.replaceChildren(...top);
   const rem = navRemaining();
@@ -4689,13 +4899,6 @@ function openSettings() {
     kc.appendChild(kseg);
     kc.appendChild(el("div", "s", "The hub keyboard appears above the search box so the results stay visible."));
     n.push(kc);
-    // Spotify light test: do the ambient lights follow Spotify album art when the hub picks the track?
-    const ltc = el("div", "nav-card"); ltc.appendChild(el("div", "nav-dest", "Spotify light test"));
-    ltc.appendChild(el("div", "s", "With the ambient lights on \u2018Match album art colour\u2019, this plays three tracks with plain coloured covers on Spotify for 10 seconds each, then puts your music back."));
-    const ltr = el("div", "map-actions"); ltr.style.marginTop = "10px";
-    const ltStat = el("div", "lt-stat");
-    ltr.appendChild(btn("▶ Run the light test", "btn primary", e => spotifyLightTest(ltStat, e.currentTarget)));
-    ltc.append(ltr, ltStat); n.push(ltc);
     // Camera + microphone test
     const mc = el("div", "nav-card"); mc.appendChild(el("div", "nav-dest", "Camera & microphone"));
     mc.appendChild(el("div", "s", "Check what the car's browser lets the hub use: record and play back the microphone, and see the cabin camera and its details."));
@@ -4725,87 +4928,6 @@ function openSettings() {
   draw(); sh.appendChild(box); document.body.appendChild(sh);
 }
 $("swSettings").onclick = openSettings;
-
-/* ---------- Spotify light test ----------
-   The car's "Match album art colour" ignores the browser's picture but follows Spotify's album art.
-   Find tracks whose covers are one strong colour ("green noise" and so on), play each briefly, then
-   put back whatever was playing before. */
-function artColour(url) {
-  return new Promise(res => {
-    const i = new Image(); i.crossOrigin = "anonymous";
-    const t = setTimeout(() => res(null), 6000);
-    i.onload = () => { clearTimeout(t);
-      try {
-        const c = document.createElement("canvas"); c.width = c.height = 24; const x = c.getContext("2d");
-        x.drawImage(i, 0, 0, 24, 24); const d = x.getImageData(0, 0, 24, 24).data;
-        let r = 0, g = 0, b = 0, n = 0, dev = 0;
-        for (let k = 0; k < d.length; k += 4) { r += d[k]; g += d[k + 1]; b += d[k + 2]; n++; }
-        r /= n; g /= n; b /= n;
-        for (let k = 0; k < d.length; k += 4) dev += Math.abs(d[k] - r) + Math.abs(d[k + 1] - g) + Math.abs(d[k + 2] - b);
-        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-        res({ r, g, b, sat: mx ? (mx - mn) / mx : 0, plain: dev / n < 60 });
-      } catch { res(null); } };
-    i.onerror = () => { clearTimeout(t); res(null); };
-    i.src = url;
-  });
-}
-const LIGHT_TESTS = [["Green", "green noise", [0, 200, 60]], ["Pink", "pink noise", [255, 80, 170]], ["Blue", "blue noise", [40, 90, 255]]];
-async function spotifyLightTest(stat, button) {
-  const say = (t, img) => { stat.replaceChildren(); if (img) { const im = el("img"); im.src = img; im.alt = ""; stat.appendChild(im); } stat.appendChild(el("span", null, t)); };
-  button.disabled = true;
-  let before = null, dev = null;
-  const playHere = async body => { if (typeof radioStop === "function") radioStop(); await api("/me/player/play?device_id=" + encodeURIComponent(dev), "PUT", body); };
-  try {
-    say("Finding tracks with plain coloured covers…");
-    const cur = await api("/me/player").catch(() => null);
-    if (cur && cur.item) before = { uri: cur.item.uri, ctx: cur.context && cur.context.uri, pos: cur.progress_ms || 0, playing: cur.is_playing };
-    // Play on whatever Spotify is using right now (the car); otherwise pick the car from the device list
-    dev = cur && cur.device && cur.device.id;
-    if (!dev) {
-      const ds = ((await api("/me/player/devices").catch(() => null)) || {}).devices || [];
-      const d = ds.find(x => x.is_active) || ds.find(x => /tesla|model|car/i.test(x.name || "")) || ds[0];
-      dev = d && d.id;
-    }
-    if (!dev) throw new Error("Spotify isn't open anywhere — start something playing in the car's Spotify first");
-    const picks = [];
-    for (const [name, q, want] of LIGHT_TESTS) {
-      // Spotify allows at most 10 results per search here, so look at two pages
-      const items = [];
-      for (const off of [0, 10]) {
-        const r = await api("/search?type=track&limit=10&offset=" + off + "&market=GB&q=" + encodeURIComponent(q)).catch(() => null);
-        items.push(...((r && r.tracks && r.tracks.items) || []));
-      }
-      let best = null;
-      for (const t of items) {
-        const url = imgOf(t); if (!url) continue;
-        const c = await artColour(url);
-        if (!c) { if (!best) best = { t, url, score: 1e9 }; continue; }
-        const score = Math.hypot(c.r - want[0], c.g - want[1], c.b - want[2]) + (c.plain ? 0 : 120) + (1 - c.sat) * 100;
-        if (!best || score < best.score) best = { t, url, score };
-        if (score < 80) break;
-      }
-      if (best) picks.push({ name, ...best });
-    }
-    if (!picks.length) throw new Error("Couldn't find any suitable tracks");
-    for (const p of picks) {
-      say(p.name + ": " + p.t.name + " — watch the lights (10 s)", p.url);
-      await playHere({ uris: [p.t.uri] });
-      await sleepMs(10000);
-    }
-    say("Putting your music back…");
-  } catch (e) { say("The test stopped: " + (e.message || e)); }
-  try {
-    if (before && dev) {
-      if (before.ctx) await playHere({ context_uri: before.ctx, offset: { uri: before.uri }, position_ms: before.pos })
-        .catch(() => playHere({ uris: [before.uri], position_ms: before.pos }));      // e.g. a context that can't be resumed
-      else await playHere({ uris: [before.uri], position_ms: before.pos });
-      if (!before.playing) { await sleepMs(800); await api("/me/player/pause", "PUT").catch(() => {}); }
-    } else if (dev) await api("/me/player/pause", "PUT").catch(() => {});
-    if (!/stopped/.test(stat.textContent)) say("Done. Did the lights change for each colour?");
-  } catch (e) { say("Couldn't put your music back: " + (e.message || e)); }
-  setTimeout(refresh, 800);
-  button.disabled = false;
-}
 
 /* ---------- Camera & microphone test (Tesla 2026.26+ lets websites use the cabin camera and mic) ---------- */
 function openMediaTest() {
