@@ -1058,7 +1058,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.08-34";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.08-35";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -3598,11 +3598,19 @@ async function radioPollNow() {
   if (radioSt === st) radioNowT = setTimeout(radioPollNow, 20000);
 }
 // Tell the car what's playing (shown in its media player where it supports it)
+const AMBIENT_TEST = [["Green", "#00c853"], ["Yellow", "#ffd600"], ["Purple", "#aa00ff"], ["Cyan", "#00e5ff"]];
+let ambientTest = "";
 function radioMediaMeta() {
   if (!("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
   try {
     const st = radioSt;
-    if (!st) { navigator.mediaSession.metadata = null; return; }
+    if (!st) { navigator.mediaSession.metadata = null; ambientTest = ""; return; }
+    if (ambientTest) {
+      const src = new URL("ambient/" + ambientTest.toLowerCase() + ".png?t=" + Date.now(), location.href).href;
+      navigator.mediaSession.metadata = new MediaMetadata({ title: "Ambient test: " + ambientTest, artist: st.name, album: st.name,
+        artwork: [{ src, sizes: "300x300", type: "image/png" }] });
+      return;
+    }
     const n = radioNow, art = n && n.art ? n.art : (st.logo && /^https?:/i.test(st.logo) ? st.logo.replace(/^http:/i, "https:") : "");
     navigator.mediaSession.metadata = new MediaMetadata({
       title: n ? (n.title || n.artist) : st.name, artist: n ? [n.title ? n.artist : "", st.name].filter(Boolean).join(" · ") : "Live radio",
@@ -4687,6 +4695,20 @@ function openSettings() {
     kc.appendChild(kseg);
     kc.appendChild(el("div", "s", "The hub keyboard appears above the search box so the results stay visible."));
     n.push(kc);
+    // Ambient light test: does the car's "Match album art colour" follow the picture the hub sends?
+    const ac = el("div", "nav-card"); ac.appendChild(el("div", "nav-dest", "Ambient light test"));
+    ac.appendChild(el("div", "s", "Set the car's ambient lights to \u2018Match album art colour\u2019 and play a radio station, then tap a colour. If the lights change, the hub can control them."));
+    const ar = el("div", "map-actions"); ar.style.marginTop = "10px";
+    const aStat = el("div", "s"); aStat.style.marginTop = "8px";
+    AMBIENT_TEST.forEach(([name, hex]) => {
+      const b = btn(name, "btn", () => {
+        if (!radioIsPlaying()) { toast("Play a radio station first — the car only reads the picture while the hub is playing"); return; }
+        ambientTest = name; radioMediaMeta(); aStat.textContent = "Sent a plain " + name.toLowerCase() + " picture to the car. Give it a few seconds.";
+      });
+      b.style.borderLeft = "10px solid " + hex; ar.appendChild(b);
+    });
+    ar.appendChild(btn("Back to normal", "btn", () => { ambientTest = ""; radioMediaMeta(); aStat.textContent = "Back to the station's own picture."; }));
+    ac.append(ar, aStat); n.push(ac);
     // Camera + microphone test
     const mc = el("div", "nav-card"); mc.appendChild(el("div", "nav-dest", "Camera & microphone"));
     mc.appendChild(el("div", "s", "Check what the car's browser lets the hub use: record and play back the microphone, and see the cabin camera and its details."));
