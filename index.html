@@ -396,6 +396,10 @@
   .radio-now .txt { flex: 1; min-width: 0; }
   .radio-now .t { font-size: 20px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .radio-now .s { font-size: 15px; color: var(--muted); margin-top: 2px; }
+  .rn-song { font-size: 17px; margin-top: 3px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .rn-song b { font-weight: 700; } .rn-song span { color: var(--muted); }
+  .rn-logo.art img { object-fit: cover; background: #000; }
+  .dk-s.rn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .radio-now .cbtn.main { width: 72px; height: 72px; font-size: 28px; }
   .rtabs { display: flex; gap: 6px; overflow-x: auto; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
   .rtab { background: none; border: none; color: var(--muted); font-size: 18px; font-weight: 600; padding: 12px 16px; border-radius: 12px; cursor: pointer; white-space: nowrap; }
@@ -887,7 +891,7 @@
     </div>
     <div class="radio-now hidden" id="radioNow">
       <div class="rn-logo" id="rnLogo">📻</div>
-      <div class="txt"><div class="t" id="rnName"></div><div class="s" id="rnInfo"></div></div>
+      <div class="txt"><div class="t" id="rnName"></div><div class="rn-song hidden" id="rnSong"></div><div class="s" id="rnInfo"></div></div>
       <button class="star iconbtn" id="rnFav" aria-label="Favourite">☆</button>
       <button class="cbtn main" id="rnPlay" aria-label="Play or pause">⏸</button>
       <button class="iconbtn" id="rnStop" aria-label="Stop">■</button>
@@ -1054,7 +1058,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.08-33";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.08-34";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -3514,6 +3518,7 @@ function radioStop() {
   clearTimeout(radioResumeT);
   if (!radioSt) return;
   radioDetach(); radioSt = null; radioState = "";
+  radioPollNow();
   radioRenderNow(); if (radioTab !== "search") radioShowTab(radioTab, true);
 }
 async function radioPlay(st, retry) {
@@ -3547,6 +3552,7 @@ async function radioPlay(st, retry) {
 }
 radioAudio.addEventListener("playing", () => {
   radioState = "Live";
+  radioPollNow();
   if (radioSt && !radioCounted) {
     radioCounted = true;
     const x = radioStats[radioSt.id] || { plays: 0, secs: 0 };
@@ -3570,14 +3576,57 @@ radioAudio.addEventListener("error", () => {
 setInterval(() => {                                     // listening time for "My top"
   if (radioIsPlaying() && radioState === "Live" && radioStats[radioSt.id]) { radioStats[radioSt.id].secs = (radioStats[radioSt.id].secs || 0) + 15; saveRadio(); }
 }, 15000);
+// What's playing: the PC bridge asks the station (or the BBC) every 20 seconds while the radio plays
+let radioNow = null, radioNowT = 0, radioNowFor = "", radioNowOff = false;
+async function radioPollNow() {
+  clearTimeout(radioNowT);
+  const st = radioSt;
+  if (!st) { if (radioNow) { radioNow = null; radioNowFor = ""; radioMediaMeta(); } return; }
+  if (radioNowFor !== st.id) { radioNow = null; radioNowFor = st.id; radioRenderNow(); radioMediaMeta(); }
+  if (!waBridge || radioNowOff) return;
+  if (!radioAudio.paused) {
+    try {
+      const r = await fetch(waBridge.url + "/api/radio/now?u=" + encodeURIComponent(st.url) + "&name=" + encodeURIComponent(st.name),
+        { headers: { Authorization: "Bearer " + waBridge.key } });
+      if (r.status === 404) { radioNowOff = true; return; }          // the PC bridge hasn't been updated yet
+      if (r.ok && radioSt === st) {
+        const j = await r.json(), n = j.now && (j.now.title || j.now.artist) ? j.now : null;
+        if (JSON.stringify(n) !== JSON.stringify(radioNow)) { radioNow = n; radioRenderNow(); radioMediaMeta(); lastDockSig = ""; if (typeof renderDock === "function") renderDock(); }
+      }
+    } catch {}
+  }
+  if (radioSt === st) radioNowT = setTimeout(radioPollNow, 20000);
+}
+// Tell the car what's playing (shown in its media player where it supports it)
+function radioMediaMeta() {
+  if (!("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
+  try {
+    const st = radioSt;
+    if (!st) { navigator.mediaSession.metadata = null; return; }
+    const n = radioNow, art = n && n.art ? n.art : (st.logo && /^https?:/i.test(st.logo) ? st.logo.replace(/^http:/i, "https:") : "");
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: n ? (n.title || n.artist) : st.name, artist: n ? [n.title ? n.artist : "", st.name].filter(Boolean).join(" · ") : "Live radio",
+      album: st.name, artwork: art ? [{ src: art, sizes: "300x300" }] : [] });
+  } catch {}
+}
 function radioRenderNow() {
   const st = radioSt;
   $("radioNow").classList.toggle("hidden", !st);
   $("rnVolRow").classList.toggle("hidden", !st);
   $("radioDot").classList.toggle("off", !radioIsPlaying());
   if (!st) return;
-  $("rnLogo").replaceWith(Object.assign(radioLogo(st, "rn-logo"), { id: "rnLogo" }));
+  const nowArt = radioNow && radioNow.art;
+  if ($("rnLogo").dataset.k !== st.id + "|" + (nowArt || "")) {
+    let lg;
+    if (nowArt) { lg = el("div", "rn-logo art"); const i = el("img"); i.referrerPolicy = "no-referrer"; i.alt = ""; i.src = nowArt;
+      i.onerror = () => { const b = radioLogo(st, "rn-logo"); b.id = "rnLogo"; b.dataset.k = lg.dataset.k; lg.replaceWith(b); }; lg.appendChild(i); }
+    else lg = radioLogo(st, "rn-logo");
+    lg.id = "rnLogo"; lg.dataset.k = st.id + "|" + (nowArt || ""); $("rnLogo").replaceWith(lg);
+  }
   $("rnName").textContent = st.name;
+  const sg = $("rnSong"); sg.classList.toggle("hidden", !radioNow);
+  if (radioNow) { const b = el("b", null, radioNow.title || radioNow.artist); sg.replaceChildren(b);
+    if (radioNow.title && radioNow.artist) sg.append(el("span", null, " · " + radioNow.artist)); }
   $("rnInfo").textContent = (radioAudio.paused && radioState === "Live" ? "Paused" : radioState) + (st.bitrate ? " · " + st.bitrate + " kbps" : "");
   $("rnPlay").textContent = radioAudio.paused ? "▶" : "⏸";
   $("rnFav").textContent = isFav(st.id) ? "★" : "☆";
@@ -4825,10 +4874,13 @@ function renderDock() {
     if (radioSt && pane !== "radio") {
       sig.push("radio", radioSt.name, radioAudio && radioAudio.paused);
       const c = btn("", "dk-card", () => setPane("radio"));
+      sig.push(radioNow ? radioNow.title + radioNow.artist + radioNow.art : "");
+      if (radioNow && radioNow.art) { const im = el("img", "dk-art"); im.src = radioNow.art; im.alt = ""; im.referrerPolicy = "no-referrer"; c.append(im); }
       const r = el("div", "dk-row"); r.append(el("div", "dk-arrow", "📻"), el("div", "dk-t", radioSt.name));
+      if (radioNow) r.lastChild.appendChild(el("div", "dk-s rn", (radioNow.title || "") + (radioNow.title && radioNow.artist ? " · " : "") + (radioNow.artist || "")));
       const ctl = el("div", "dk-ctl"); const stop = el("button", "main", "⏹"); stop.setAttribute("aria-label", "Stop radio");
       stop.onclick = e => { e.stopPropagation(); radioStop(); }; ctl.appendChild(stop);
-      c.append(el("div", "dk-h", "Radio · live"), r, ctl); cards.push(c);
+      c.prepend(el("div", "dk-h", "Radio · live")); c.append(r, ctl); cards.push(c);
     } else if (state?.item) {
       const it = state.item, art = bigImgOf(it);
       sig.push("sp", it.id, state.is_playing, art);

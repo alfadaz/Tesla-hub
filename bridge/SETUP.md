@@ -144,6 +144,7 @@ cd C:\CarHubBridge
 powershell -ExecutionPolicy Bypass -File .\restart-bridge.ps1 -Stop
 Invoke-WebRequest https://raw.githubusercontent.com/alfadaz/Tesla-hub/main/bridge/server.js -OutFile server.js
 Invoke-WebRequest https://raw.githubusercontent.com/alfadaz/Tesla-hub/main/bridge/tesla.js -OutFile tesla.js
+Invoke-WebRequest https://raw.githubusercontent.com/alfadaz/Tesla-hub/main/bridge/radionow.js -OutFile radionow.js
 Invoke-WebRequest https://raw.githubusercontent.com/alfadaz/Tesla-hub/main/bridge/package.json -OutFile package.json
 npm.cmd install
 powershell -ExecutionPolicy Bypass -File .\restart-bridge.ps1
@@ -191,6 +192,7 @@ cd C:\CarHubBridge
 powershell -ExecutionPolicy Bypass -File .\restart-bridge.ps1 -Stop
 Invoke-WebRequest https://raw.githubusercontent.com/alfadaz/Tesla-hub/main/bridge/server.js -OutFile server.js
 Invoke-WebRequest https://raw.githubusercontent.com/alfadaz/Tesla-hub/main/bridge/tesla.js -OutFile tesla.js
+Invoke-WebRequest https://raw.githubusercontent.com/alfadaz/Tesla-hub/main/bridge/radionow.js -OutFile radionow.js
 Invoke-WebRequest https://raw.githubusercontent.com/alfadaz/Tesla-hub/main/bridge/package.json -OutFile package.json
 npm.cmd install
 ```

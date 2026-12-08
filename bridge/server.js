@@ -559,6 +559,7 @@ async function pairPage() {
     ${body}<hr><p>Bridge password for the Car Hub: <code>${esc(config.password)}</code></p></body></html>`;
 }
 
+const radioNow = require('./radionow')({ isPrivateAddr });
 const tesla = require('./tesla')({ DIR, config, log, httpError, readBody, send });
 
 const server = http.createServer(async (req, res) => {
@@ -578,6 +579,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/pair') return send(res, 200, await pairPage(), 'text/html');
     if (url.pathname === '/api/status') return send(res, 200, { state, me });
     if (await tesla.handle(req, res, url)) return;
+    if (url.pathname === '/api/radio/now' && req.method === 'GET') return send(res, 200, { now: await radioNow(url.searchParams.get('u') || '', url.searchParams.get('name') || '').catch(() => null) });
     if (url.pathname === '/api/radio' && req.method === 'GET') { await relayRadio(url.searchParams.get('u') || '', req, res); return; }
     if (url.pathname === '/api/events' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'Connection': 'keep-alive', 'X-Accel-Buffering': 'no' });
