@@ -1070,7 +1070,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.08-39";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.09-40";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -4433,7 +4433,7 @@ const navAttr = el("div", "nav-attr", "© OpenStreetMap");
 const navCloseBtn = btn("", "nav-fab nav-close", () => navFull(false)); navCloseBtn.innerHTML = ICON_CLOSE; navCloseBtn.setAttribute("aria-label", "Close full screen");
 function navFull(on) {
   document.body.classList.toggle("map-full", on);
-  if (navMap) setTimeout(() => { navViewKey = ""; navMapWrap.style.height = ""; navMap.invalidateSize(); navUpdateCar(); }, 50);
+  if (navMap) setTimeout(() => { navViewKey = ""; navMapWrap.style.height = ""; navMap.invalidateSize(); navUpdateCar(); navRenderOverlay(); }, 50);
 }
 window.addEventListener("resize", () => { if (navMap && navRotating()) { navViewKey = ""; navMapWrap.style.height = ""; navUpdateCar(); } });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("map-full")) navFull(false); });
@@ -4567,6 +4567,9 @@ function navDrawXtras() {
 }
 
 function navRenderOverlay() {
+  // Full screen: the Overview / End bar floats over the bottom of the map, so sit just above it
+  const fullBar = document.body.classList.contains("map-full") && navBottom.offsetHeight;
+  navOverlay.style.bottom = fullBar ? (navBottom.offsetHeight + 14 + 12) + "px" : "";
   const n = [], p = navHere();
   const fresh = navXtra.limit && navXtra.limAt && p && geoDist(navXtra.limAt, p) < 1500 && Date.now() - navXtra.limT < 600000;
   if (navSpeedOn && fresh) {
