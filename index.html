@@ -485,7 +485,11 @@
   .ico-car { display: inline-block; width: 2.5em; height: 1.25em; flex-shrink: 0; background: url(icons/car.png) center / contain no-repeat; }
   body:not(.day) .ico-car { filter: brightness(1.75) contrast(.95); }
   .switcher button:not(.active) .ico-car { opacity: .8; }
-  @media (max-width: 700px) { .switcher .ico { width: 22px; height: 22px; } .switcher .ico.ico-wide { width: 30px; } .switcher .ico-car { width: 40px; height: 22px; } }
+  /* Icons only on the buttons (the label shows only for the distance to the next turn while navigating) */
+  .switcher button[data-pane] .sw-lb:not(.nav-lb) { display: none; }
+  .switcher .sw-ic.ico { width: 44px; height: 44px; } .switcher .sw-ic.ico.ico-wide { width: 58px; height: 46px; }
+  .switcher .sw-ic.ico-car { width: 94px; height: 47px; }
+  @media (max-width: 700px) { .switcher .sw-ic.ico { width: 30px; height: 30px; } .switcher .sw-ic.ico.ico-wide { width: 40px; height: 32px; } .switcher .sw-ic.ico-car { width: 62px; height: 31px; } }
   @media all {   /* the one-panel layout with the switcher at the bottom, at every screen size */
     body { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: 100vh; overflow: hidden; padding: 14px; gap: 12px; }
     body.show-wa .spotify, body.show-car .spotify, body.show-radio .spotify, body.show-maps .spotify, body:not(.show-wa):not(.show-car):not(.show-radio):not(.show-maps) .left { display: none; }
@@ -765,6 +769,8 @@
     body.layout-deck .switcher button { flex: 0 0 74px !important; height: 74px !important; flex-direction: column !important; gap: 2px !important; font-size: 12px !important; padding: 0 !important; position: relative; }
     body.layout-deck .switcher .sw-ic { font-size: 24px; line-height: 1; }
     body.layout-deck .switcher .sw-lb { font-size: 12px; max-width: 78px; overflow: hidden; text-overflow: ellipsis; }
+    body.layout-deck .switcher .sw-ic.ico { width: 40px; height: 40px; } body.layout-deck .switcher .sw-ic.ico.ico-wide { width: 54px; }
+    body.layout-deck .switcher .sw-ic.ico-car { width: 74px; height: 37px; }
     body.layout-deck .switcher #swUnread { position: absolute; top: 4px; right: 4px; font-size: 11px !important; padding: 1px 6px !important; }
     body.layout-deck .switcher #swListen { order: 1; flex: 0 0 56px !important; height: 56px !important; font-size: 12px !important; }
     body.layout-deck .switcher #swSettings { order: 2; margin-top: auto; flex: 0 0 60px !important; height: 60px !important; min-width: 0 !important; }
@@ -1009,11 +1015,11 @@
 
 <nav class="switcher" id="switcher">
   <div class="rail-top"><div id="railClock"></div><div id="railTemp"></div></div>
-  <button data-pane="spotify"><span class="sw-ic ico" style="--ic:url(icons/spotify.png)"></span><span class="sw-lb">Spotify</span></button>
-  <button data-pane="wa"><span class="sw-ic ico" style="--ic:url(icons/whatsapp.png)"></span><span class="sw-lb">WhatsApp</span> <span class="badge-n hidden" id="swUnread"></span></button>
-  <button data-pane="car"><span class="sw-ic ico-car"></span><span class="sw-lb">Car</span></button>
-  <button data-pane="radio"><span class="sw-ic ico" style="--ic:url(icons/radio.png)"></span><span class="sw-lb">Radio</span></button>
-  <button data-pane="maps"><span class="sw-ic ico ico-wide" style="--ic:url(icons/maps.png)"></span><span class="sw-lb">Maps</span></button>
+  <button data-pane="spotify" aria-label="Spotify" title="Spotify"><span class="sw-ic ico" style="--ic:url(icons/spotify.png)"></span><span class="sw-lb">Spotify</span></button>
+  <button data-pane="wa" aria-label="WhatsApp" title="WhatsApp"><span class="sw-ic ico" style="--ic:url(icons/whatsapp.png)"></span><span class="sw-lb">WhatsApp</span> <span class="badge-n hidden" id="swUnread"></span></button>
+  <button data-pane="car" aria-label="Car" title="Car"><span class="sw-ic ico-car"></span><span class="sw-lb">Car</span></button>
+  <button data-pane="radio" aria-label="Radio" title="Radio"><span class="sw-ic ico" style="--ic:url(icons/radio.png)"></span><span class="sw-lb">Radio</span></button>
+  <button data-pane="maps" aria-label="Maps" title="Maps"><span class="sw-ic ico ico-wide" style="--ic:url(icons/maps.png)"></span><span class="sw-lb">Maps</span></button>
   <button class="theme-btn" id="swSettings" aria-label="Settings"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span class="upd-dot hidden" id="updDot"></span></button>
   <button class="hidden" id="swListen" aria-label="Listen to new messages">🔊 <span id="swListenN"></span> new</button>
 </nav>
@@ -1081,7 +1087,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.09-44";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.09-45";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -4777,7 +4783,7 @@ function navSwitcherLabel() {
     if (nav.active && nav.route && !nav.arrived) {
       const m = nav.route.mans[nav.next];
       const t = m ? fmtDist(Math.max(0, m.at - nav.along)) : "";
-      if (b.closest(".switcher")) { b.replaceChildren(el("span", "sw-ic", navArrow(m)), el("span", "sw-lb", t)); } else b.textContent = navArrow(m) + " " + t;
+      if (b.closest(".switcher")) { b.replaceChildren(el("span", "sw-ic", navArrow(m)), el("span", "sw-lb nav-lb", t)); } else b.textContent = navArrow(m) + " " + t;
     } else if (b.closest(".switcher")) { const ic = el("span", "sw-ic ico ico-wide"); ic.style.setProperty("--ic", "url(icons/maps.png)"); b.replaceChildren(ic, el("span", "sw-lb", "Maps")); }
     else b.textContent = "🗺 Maps";
   });
