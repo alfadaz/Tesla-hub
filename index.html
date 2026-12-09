@@ -325,6 +325,8 @@
   .nav-alert.cam { background: #f5b301; color: #111; }
   .nav-xmk { font-size: 22px; line-height: 1; text-align: center; transform: rotate(var(--mrot, 0deg)); filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
   .nav-xmk.cam { font-size: 18px; background: #f5b301; border-radius: 8px; padding: 3px; }
+  .sw-row { gap: 8px; margin-top: 8px; }
+  .sw-pick { flex: 1; text-align: left; justify-content: flex-start; white-space: normal; }
   .nav-inc-line { font-size: 16px; font-weight: 700; padding: 6px 10px; border-radius: 10px; background: rgba(229,72,77,.16); color: var(--text); }
   .nav-inc-line.minor { background: rgba(245,179,1,.16); }
   .nav-fab { display: grid; place-items: center; padding: 0; }
@@ -1070,7 +1072,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.09-40";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.09-41";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -4195,6 +4197,27 @@ function navSettings() {
       tog(navCamsOn, "📷 Speed cameras", "nav_cams", v => navCamsOn = v),
       tog(navIncOn, "⚠️ Accidents & incidents", "nav_inc", v => navIncOn = v));
     n.push(row2);
+    // Speeding warning: spoken when you go over the limit
+    const sw = el("div", "nav-card"); sw.appendChild(el("div", "nav-dest", "🗣 Speeding warning"));
+    sw.appendChild(el("div", "s", "Spoken when you're over the speed limit (needs Speed limit on). Choose one phrase, or a random one each time."));
+    const swr = el("div", "map-actions"); swr.style.marginTop = "10px";
+    swr.append(btn(spdWarn.on ? "✓ Warning on" : "Warning off", "btn" + (spdWarn.on ? " on" : ""), () => { spdWarn.on = !spdWarn.on; spdWarnSave(); draw(); }),
+      btn(spdWarn.pick === "random" ? "✓ 🎲 Random" : "🎲 Random", "btn" + (spdWarn.pick === "random" ? " on" : ""), () => { spdWarn.pick = "random"; spdWarnSave(); draw(); }),
+      btn("🔊 Test warning", "btn primary", () => { unlockAudio(); speechStopped = false; navSayAlways(spdWarnPhrase()); }));
+    sw.appendChild(swr);
+    spdWarn.list.forEach((ph, i) => {
+      const r3 = el("div", "edit-row sw-row" + (spdWarn.pick === ph ? " sel" : ""));
+      const pickB = btn((spdWarn.pick === ph ? "◉ " : "○ ") + ph, "btn sw-pick" + (spdWarn.pick === ph ? " on" : ""), () => { spdWarn.pick = ph; spdWarnSave(); draw(); });
+      r3.appendChild(pickB);
+      r3.appendChild(btn("🔊", "btn", () => { unlockAudio(); speechStopped = false; navSayAlways(ph); }));
+      if (spdWarn.list.length > 1) { const d = el("button", "del", "✕"); d.onclick = () => { spdWarn.list.splice(i, 1); if (spdWarn.pick === ph) spdWarn.pick = "random"; spdWarnSave(); draw(); }; r3.appendChild(d); }
+      sw.appendChild(r3);
+    });
+    const ar = el("div", "search-row"); ar.style.marginTop = "8px";
+    const ai = el("input"); ai.type = "text"; ai.placeholder = "Add your own phrase…"; ai.maxLength = 120;
+    const add = () => { const t = ai.value.trim(); if (!t) return; if (!spdWarn.list.includes(t)) spdWarn.list.push(t); spdWarnSave(); draw(); toast("Added"); };
+    ar.append(ai, btn("Add", "btn primary", add)); attachKeyboard(ai, add);
+    sw.appendChild(ar); n.push(sw);
     [["home", "🏠", "Home"], ["work", "💼", "Work"]].forEach(([role, ic, label]) => {
       const pl = favRole(role), c = el("div", "nav-card");
       c.appendChild(el("div", "nav-dest", ic + " " + label));
@@ -4281,6 +4304,8 @@ function navSay(text) {
     finally { if (navDuck) await unduckSpotify(); }
   });
 }
+// Speak even if voice directions are switched off (tests and the speeding warning have their own switch)
+function navSayAlways(text) { const was = navVoice; navVoice = true; navSay(text); navVoice = was; }
 function navSayTest() {
   const was = navVoice; navVoice = true; navSay("In 200 yards, turn left. This is how directions will sound."); navVoice = was;
 }
@@ -4566,6 +4591,41 @@ function navDrawXtras() {
     .on("click", () => toast([x.icon + " " + x.label, x.road, x.desc, x.from && x.to ? x.from + " → " + x.to : "", x.delay >= 60 ? "+" + Math.round(x.delay / 60) + " min delay" : ""].filter(Boolean).join(" · "))).addTo(navXtra.layer));
 }
 
+// Speeding warning settings
+const SPD_DEFAULT = ["Caution, speeding", "Slow down ya maniac", "Oi speed demon, slow down"];
+const spdWarn = (() => { try { const j = JSON.parse(store.get("spd_warn") || "null"); if (j && Array.isArray(j.list) && j.list.length) return j; } catch {}
+  return { on: true, pick: "random", list: SPD_DEFAULT.slice() }; })();
+function spdWarnSave() { store.set("spd_warn", JSON.stringify(spdWarn)); }
+function spdWarnPhrase() {
+  if (spdWarn.pick !== "random" && spdWarn.list.includes(spdWarn.pick)) return spdWarn.pick;
+  let ph; do { ph = spdWarn.list[Math.floor(Math.random() * spdWarn.list.length)]; } while (spdWarn.list.length > 1 && ph === spdWarn.last);
+  spdWarn.last = ph; return ph;
+}
+// Over the limit? (5% plus 2 mph leeway, 4 mph on 70 roads — like the sign turning red)
+function navOverLimit() {
+  const p = navHere(), lim = navXtra.limit;
+  const fresh = lim && navXtra.limAt && p && geoDist(navXtra.limAt, p) < 1500 && Date.now() - navXtra.limT < 600000;
+  const mph = navMph(nav.pos);
+  if (!fresh || mph == null) return false;
+  return lim < 70 ? mph > lim * 1.05 + 2 : mph > lim + 4;
+}
+// Say it once you've been over for 3 seconds; again only after slowing down for 10 seconds, or after 2 minutes still over
+const spdState = { overSince: 0, underSince: 0, saidAt: 0, armed: true };
+function spdWarnCheck() {
+  const now = Date.now();
+  if (!spdWarn.on || !navSpeedOn) { spdState.overSince = 0; return; }
+  if (navOverLimit()) {
+    spdState.underSince = 0;
+    spdState.overSince = spdState.overSince || now;
+    if (now - spdState.overSince > 3000 && (spdState.armed || now - spdState.saidAt > 120000)) {
+      spdState.armed = false; spdState.saidAt = now; navSayAlways(spdWarnPhrase());
+    }
+  } else {
+    spdState.overSince = 0;
+    spdState.underSince = spdState.underSince || now;
+    if (now - spdState.underSince > 10000) spdState.armed = true;
+  }
+}
 function navRenderOverlay() {
   // Full screen: the Overview / End bar floats over the bottom of the map, so sit just above it
   const fullBar = document.body.classList.contains("map-full") && navBottom.offsetHeight;
@@ -4573,9 +4633,7 @@ function navRenderOverlay() {
   const n = [], p = navHere();
   const fresh = navXtra.limit && navXtra.limAt && p && geoDist(navXtra.limAt, p) < 1500 && Date.now() - navXtra.limT < 600000;
   if (navSpeedOn && fresh) {
-    const mph = navMph(nav.pos), lim = navXtra.limit;
-    const over = mph != null && lim < 70 && mph > lim * 1.05 + 2 || mph != null && lim >= 70 && mph > lim + 4;
-    const sign = el("div", "nav-limit" + (over ? " over" : ""), String(lim));
+    const sign = el("div", "nav-limit" + (navOverLimit() ? " over" : ""), String(navXtra.limit));
     n.push(sign);
   }
   const ac = navXtra.aheadCam;
@@ -4629,6 +4687,7 @@ function navXtraTick() {
   }
   const incChanged = (inc && inc.inc.id + Math.round(inc.dist / 100)) !== (navXtra.aheadInc && navXtra.aheadInc.inc.id + Math.round(navXtra.aheadInc.dist / 100));
   navXtra.aheadCam = cam; navXtra.aheadInc = inc;
+  spdWarnCheck();
   navRenderOverlay();
   if (incChanged && nav.active) navRenderLive();
 }
