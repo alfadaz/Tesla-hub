@@ -1073,7 +1073,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.09-42";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.09-43";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -4507,16 +4507,42 @@ async function navFetchLimit(p) {
 async function navFetchCams(p) {
   navXtra.camBusy = true; navXtra.camT = Date.now();
   const bb = [p.lat - 0.15, p.lon - 0.25, p.lat + 0.15, p.lon + 0.25].map(x => x.toFixed(4)).join(",");
-  const q = '[out:json][timeout:25];(node["highway"="speed_camera"](' + bb + ');node["enforcement"="maxspeed"](' + bb + '););out body;';
+  const q = '[out:json][timeout:25];(node["highway"="speed_camera"](' + bb + ');node["enforcement"="maxspeed"](' + bb + ');)->.c;.c out body;' +
+    'relation(bn.c)["type"="enforcement"]->.r;.r out body;.r >;out skel qt;';
   for (const u of OVERPASS) {
     try {
       const r = await fetch(u, { method: "POST", body: "data=" + encodeURIComponent(q), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
       if (!r.ok) continue;
-      const j = await r.json(), out = [];
+      const j = await r.json(), out = [], nodes = {}, ways = {}, rels = [];
       for (const e of j.elements || []) {
-        if (e.lat == null || out.some(c => geoDist(c, e) < 30)) continue;
+        if (e.type === "node") nodes[e.id] = e; else if (e.type === "way") ways[e.id] = e; else if (e.type === "relation") rels.push(e);
+      }
+      const ptOf = m => {
+        if (m.type === "node" && nodes[m.ref]) return nodes[m.ref];
+        const w = m.type === "way" && ways[m.ref]; if (!w || !w.nodes) return null;
+        const ps = w.nodes.map(id => nodes[id]).filter(Boolean); if (!ps.length) return null;
+        return { lat: ps.reduce((a, q) => a + q.lat, 0) / ps.length, lon: ps.reduce((a, q) => a + q.lon, 0) / ps.length };
+      };
+      // Direction of travel each camera checks, from its enforcement relation (from → camera, or camera → to)
+      const travel = {};
+      for (const rl of rels) {
+        const ms = rl.members || [], dev = ms.filter(m => m.role === "device" && m.type === "node").map(m => nodes[m.ref]).filter(Boolean);
+        const from = ms.find(m => m.role === "from"), to = ms.find(m => m.role === "to");
+        const fp = from && ptOf(from), tp = to && ptOf(to);
+        for (const d of dev) {
+          if (fp && geoDist(fp, d) > 5) travel[d.id] = geoBearing(fp, d);
+          else if (tp && geoDist(d, tp) > 5) travel[d.id] = geoBearing(d, tp);
+        }
+        if (!dev.length && fp && tp) {                       // average-speed zone without a device: start = from
+          const nm = Object.values(nodes).find(n => n.tags && (n.tags.highway === "speed_camera") && geoDist(n, fp) < 40);
+          if (nm) travel[nm.id] = geoBearing(fp, tp);
+        }
+      }
+      for (const e of Object.values(nodes)) {
         const t = e.tags || {};
-        out.push({ id: "c" + e.id, lat: e.lat, lon: e.lon, limit: parseInt(t.maxspeed, 10) || null });
+        if (!(t.highway === "speed_camera" || t.enforcement === "maxspeed")) continue;
+        if (out.some(c => geoDist(c, e) < 8)) continue;
+        out.push({ id: "c" + e.id, lat: e.lat, lon: e.lon, limit: parseInt(t.maxspeed, 10) || null, travel: travel[e.id] != null ? travel[e.id] : null });
       }
       navXtra.cams = out; navXtra.camAt = { lat: p.lat, lon: p.lon }; navXtra.matchedFor = null;
       break;
@@ -4562,23 +4588,42 @@ async function navFetchIncs(p) {
   navXtra.incBusy = false; navDrawXtras();
 }
 
+// Which side of the line a→b is p on? (+1 left, -1 right)
+function sideOf(p, a, b) {
+  const k = Math.cos(rad(p.lat)) * 111320, m = 110540;
+  const cross = (b.lon - a.lon) * k * (p.lat - a.lat) * m - (b.lat - a.lat) * m * (p.lon - a.lon) * k;
+  return cross >= 0 ? 1 : -1;
+}
+function navPointAhead(p, brg) { return { lat: p.lat + Math.cos(rad(brg)) * 0.001, lon: p.lon + Math.sin(rad(brg)) * 0.001 / Math.cos(rad(p.lat)) }; }
+const angDiff = (a, b) => Math.abs(((a - b) + 540) % 360 - 180);
+// Does this camera check traffic going our way?  Known direction of travel wins; otherwise (UK, driving on the left)
+// a camera mapped beside the road on our right is for the other carriageway
+function camForUs(c, offset, ourBearing, side) {
+  if (c.travel != null) return angDiff(c.travel, ourBearing) < 60;
+  if (offset > 5 && side < 0) return false;
+  return true;
+}
 // Where along the route is each camera / incident? (once per route and download)
 function navMatchRoute() {
   const r = nav.active && nav.route;
   if (!r || navXtra.matchedFor === r) return;
   navXtra.matchedFor = r;
-  const near = (pt, tol) => {
+  const nearSeg = (pt, tol) => {
     let best = null;
     for (let i = 0; i < r.coords.length - 1; i++) {
       const a = r.coords[i], b = r.coords[i + 1];
       if (Math.abs(a.lat - pt.lat) > 0.01 && Math.abs(b.lat - pt.lat) > 0.01) continue;
       if (Math.abs(a.lon - pt.lon) > 0.016 && Math.abs(b.lon - pt.lon) > 0.016) continue;
       const pr = projectOnSeg(pt, a, b);
-      if (pr.d < tol && (!best || pr.d < best.d)) best = { d: pr.d, along: r.cum[i] + pr.t * (r.cum[i + 1] - r.cum[i]) };
+      if (pr.d < tol && (!best || pr.d < best.d)) best = { d: pr.d, i, along: r.cum[i] + pr.t * (r.cum[i + 1] - r.cum[i]) };
     }
-    return best ? best.along : null;
+    return best;
   };
-  navXtra.cams.forEach(c => { c.along = near(c, 30); });
+  const near = (pt, tol) => { const b = nearSeg(pt, tol); return b ? b.along : null; };
+  navXtra.cams.forEach(c => {
+    const b = nearSeg(c, 30);
+    c.along = b && camForUs(c, b.d, geoBearing(r.coords[b.i], r.coords[b.i + 1]), sideOf(c, r.coords[b.i], r.coords[b.i + 1])) ? b.along : null;
+  });
   navXtra.incs.forEach(x => { let al = null; for (const pt of x.pts) { const v = near(pt, 50); if (v != null && (al == null || v < al)) al = v; } x.along = al; });
 }
 
@@ -4681,8 +4726,11 @@ function navXtraTick() {
     // Not navigating: cameras within 600 m roughly straight ahead
     for (const c of navXtra.cams) {
       const d = geoDist(p, c); if (d > 600) continue;
-      const diff = Math.abs(((geoBearing(p, c) - p.heading) + 540) % 360 - 180);
-      if (diff < 25 && (!cam || d < cam.dist)) cam = { cam: c, dist: d };
+      const diff = angDiff(geoBearing(p, c), p.heading);
+      if (diff >= 25) continue;
+      const lateral = d * Math.sin(rad(diff)), side = sideOf(c, p, navPointAhead(p, p.heading));
+      if (!camForUs(c, d < 250 ? lateral : 0, p.heading, side)) continue;
+      if (!cam || d < cam.dist) cam = { cam: c, dist: d };
     }
   }
   // Spoken warnings, once each. Speeding towards a camera gets its own warning (even with voice directions off)
