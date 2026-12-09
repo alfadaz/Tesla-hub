@@ -323,6 +323,7 @@
   @keyframes limpulse { 50% { transform: scale(1.08); } }
   .nav-alert { background: #111c; color: #fff; border-radius: 14px; padding: 8px 12px; font-size: 18px; font-weight: 700; box-shadow: 0 3px 12px rgba(0,0,0,.35); white-space: nowrap; }
   .nav-alert.cam { background: #f5b301; color: #111; }
+  .nav-alert.cam.over { background: #d4202a; color: #fff; animation: limpulse .7s ease-in-out infinite; }
   .nav-xmk { font-size: 22px; line-height: 1; text-align: center; transform: rotate(var(--mrot, 0deg)); filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
   .nav-xmk.cam { font-size: 18px; background: #f5b301; border-radius: 8px; padding: 3px; }
   .sw-row { gap: 8px; margin-top: 8px; }
@@ -1072,7 +1073,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.09-41";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.09-42";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -4626,6 +4627,12 @@ function spdWarnCheck() {
     if (now - spdState.underSince > 10000) spdState.armed = true;
   }
 }
+// Over the camera's own limit (or the road's, if the camera doesn't say)?
+function camOver(c) {
+  const lim = c.limit || navXtra.limit, mph = navMph(nav.pos);
+  if (!lim || mph == null) return false;
+  return lim < 70 ? mph > lim * 1.05 + 2 : mph > lim + 4;
+}
 function navRenderOverlay() {
   // Full screen: the Overview / End bar floats over the bottom of the map, so sit just above it
   const fullBar = document.body.classList.contains("map-full") && navBottom.offsetHeight;
@@ -4637,7 +4644,7 @@ function navRenderOverlay() {
     n.push(sign);
   }
   const ac = navXtra.aheadCam;
-  if (navCamsOn && ac) n.push(el("div", "nav-alert cam", "📷 " + fmtDist(ac.dist) + (ac.cam.limit ? " · " + ac.cam.limit : "")));
+  if (navCamsOn && ac) n.push(el("div", "nav-alert cam" + (ac.over ? " over" : ""), (ac.over ? "⚠️ SLOW DOWN · " : "") + "📷 " + fmtDist(ac.dist) + (ac.cam.limit ? " · " + ac.cam.limit : "")));
   navOverlay.replaceChildren(...n);
 }
 
@@ -4678,9 +4685,19 @@ function navXtraTick() {
       if (diff < 25 && (!cam || d < cam.dist)) cam = { cam: c, dist: d };
     }
   }
-  // Spoken warnings, once each
-  if (cam && !navXtra.said.has(cam.cam.id) && cam.dist < Math.max(400, spd * 20)) {
-    navXtra.said.add(cam.cam.id); navSay("Speed camera ahead" + (cam.cam.limit ? ", " + cam.cam.limit + " miles an hour" : "") + ".");
+  // Spoken warnings, once each. Speeding towards a camera gets its own warning (even with voice directions off)
+  if (cam) cam.over = camOver(cam.cam);
+  if (cam && cam.dist < Math.max(400, spd * 20)) {
+    const lim = cam.cam.limit || navXtra.limit;
+    if (!navXtra.said.has(cam.cam.id)) {
+      navXtra.said.add(cam.cam.id);
+      const base = "Speed camera ahead" + (cam.cam.limit ? ", " + cam.cam.limit + " miles an hour" : "") + ".";
+      if (cam.over) { navXtra.said.add(cam.cam.id + "s"); navSayAlways(base + " You're speeding, slow down" + (lim ? " to " + lim : "") + "."); spdState.armed = false; spdState.saidAt = Date.now(); }
+      else navSay(base);
+    } else if (cam.over && !navXtra.said.has(cam.cam.id + "s")) {
+      navXtra.said.add(cam.cam.id + "s"); navSayAlways("Speed camera! You're speeding, slow down" + (lim ? " to " + lim : "") + ".");
+      spdState.armed = false; spdState.saidAt = Date.now();
+    }
   }
   if (inc && !navXtra.said.has(inc.inc.id) && inc.dist < (spd > 22 ? 2 * MI : MI) && inc.inc.major) {
     navXtra.said.add(inc.inc.id); navSay(inc.inc.label + " ahead, " + sayDist(inc.dist).replace(/^In /, "in ") + ".");
