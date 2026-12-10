@@ -1087,7 +1087,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.09-45";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.10-46";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -3595,7 +3595,7 @@ radioAudio.addEventListener("waiting", () => { if (radioSt) { radioState = "Buff
 // A pause while the hub is speaking (or just after) was caused by the speech, so undo it; any other
 // pause came from you (e.g. the car's own media controls), so leave it
 radioAudio.addEventListener("pause", () => { radioRenderNow();
-  if (radioSt && !radioDetaching && !radioUserPaused && (curAudio || Date.now() - speechEndedAt < 4000)) radioAutoResume("pause"); });
+  if (radioSt && !radioDetaching && !radioNudging && !radioUserPaused && (curAudio || Date.now() - speechEndedAt < 4000)) radioAutoResume("pause"); });
 radioAudio.addEventListener("stalled", () => { if (radioSt && !radioUserPaused) setTimeout(() => { if (radioSt && radioState === "Buffering…") radioAutoResume("error"); }, 8000); });
 radioAudio.addEventListener("error", () => {
   if (!radioSt || (!radioAudio.getAttribute("src") && !radioHls)) return;
@@ -3606,12 +3606,33 @@ setInterval(() => {                                     // listening time for "M
   if (radioIsPlaying() && radioState === "Live" && radioStats[radioSt.id]) { radioStats[radioSt.id].secs = (radioStats[radioSt.id].secs || 0) + 15; saveRadio(); }
 }, 15000);
 // What's playing: the PC bridge asks the station (or the BBC) every 20 seconds while the radio plays
-let radioNow = null, radioNowT = 0, radioNowFor = "", radioNowOff = false;
+let radioNow = null, radioNowT = 0, radioNowFor = "", radioNowOff = false, radioNowShown = false, radioNudging = false;
+// The car only reads the song details (and the cover its ambient lights follow) when playback starts, so after a
+// song change: clear and re-send the details, then pause the stream for a split second and carry on
+async function radioNudgeCar() {
+  if (radioNudging || !radioIsPlaying() || curAudio || dict) return;
+  radioNudging = true;
+  try {
+    if ("mediaSession" in navigator) {
+      try { navigator.mediaSession.metadata = null; } catch {}
+      await sleepMs(80); radioMediaMeta();
+    }
+    const vol = radioAudio.volume;
+    radioAudio.volume = 0;
+    radioAudio.pause();
+    try { navigator.mediaSession.playbackState = "paused"; } catch {}
+    await sleepMs(180);
+    if (radioSt && !radioUserPaused) { await radioAudio.play().catch(() => {}); try { navigator.mediaSession.playbackState = "playing"; } catch {} }
+    // fade back in so there's no click
+    for (let i = 1; i <= 5; i++) { radioAudio.volume = vol * i / 5; await sleepMs(40); }
+    radioAudio.volume = vol;
+  } finally { radioNudging = false; }
+}
 async function radioPollNow() {
   clearTimeout(radioNowT);
   const st = radioSt;
   if (!st) { if (radioNow) { radioNow = null; radioNowFor = ""; radioMediaMeta(); } return; }
-  if (radioNowFor !== st.id) { radioNow = null; radioNowFor = st.id; radioRenderNow(); radioMediaMeta(); }
+  if (radioNowFor !== st.id) { radioNow = null; radioNowFor = st.id; radioNowShown = false; radioRenderNow(); radioMediaMeta(); }
   if (!waBridge || radioNowOff) return;
   if (!radioAudio.paused) {
     try {
@@ -3620,7 +3641,11 @@ async function radioPollNow() {
       if (r.status === 404) { radioNowOff = true; return; }          // the PC bridge hasn't been updated yet
       if (r.ok && radioSt === st) {
         const j = await r.json(), n = j.now && (j.now.title || j.now.artist) ? j.now : null;
-        if (JSON.stringify(n) !== JSON.stringify(radioNow)) { radioNow = n; radioRenderNow(); radioMediaMeta(); lastDockSig = ""; if (typeof renderDock === "function") renderDock(); }
+        if (JSON.stringify(n) !== JSON.stringify(radioNow)) {
+          const had = radioNowShown; radioNow = n; radioRenderNow(); radioMediaMeta(); lastDockSig = ""; if (typeof renderDock === "function") renderDock();
+          if (had) radioNudgeCar();
+          radioNowShown = true;
+        }
       }
     } catch {}
   }
