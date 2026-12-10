@@ -726,6 +726,50 @@
   .theme-tile .sw { height: 64px; display: flex; align-items: flex-end; gap: 5px; padding: 8px; }
   .theme-tile .sw i { flex: 1; height: 14px; border-radius: 3px; }
   .theme-tile .nm { padding: 8px 10px; font-size: 15px; font-weight: 600; background: var(--panel2); }
+  /* --- Christmas: evergreen night, gold and red, tinsel, fairy lights and falling snow (drawn by xmasFx) --- */
+  body.th-xmas { --bg: #06140e; --panel: rgba(9,34,24,.62); --panel2: rgba(242,193,78,.12); --text: #fff8ee; --muted: #b9d3c2; --line: rgba(242,193,78,.32);
+    --accent: #d6283c; --on-accent: #fff; --sel: rgba(214,40,60,.3); --sel-text: #fff; --chatbg: rgba(4,16,11,.78); --me: rgba(214,40,60,.3);
+    --toast: #5a1220; --fab: rgba(9,34,24,.92); --tint: rgba(242,193,78,.08); font-family: "Nunito", "Segoe UI", Roboto, Arial, "Noto Color Emoji", sans-serif;
+    background: transparent; padding-top: 58px !important; }
+  body.th-xmas::before { content: ""; position: fixed; inset: 0; z-index: -3; pointer-events: none;
+    background: radial-gradient(60vw 40vh at 15% 8%, rgba(242,193,78,.10), transparent 70%), radial-gradient(50vw 50vh at 85% 20%, rgba(214,40,60,.12), transparent 70%),
+      linear-gradient(180deg, #03100b 0%, #08241a 55%, #0d3324 100%); }
+  /* snow drifts along the bottom */
+  body.th-xmas::after { content: ""; position: fixed; left: -5vw; right: -5vw; bottom: -6vh; height: 22vh; z-index: -1; pointer-events: none; opacity: .9;
+    background: radial-gradient(30vw 9vh at 12% 100%, #f4f8ff 60%, transparent 61%), radial-gradient(26vw 8vh at 42% 100%, #e9f0fb 60%, transparent 61%),
+      radial-gradient(34vw 10vh at 75% 100%, #f4f8ff 60%, transparent 61%), radial-gradient(24vw 7vh at 98% 100%, #e6eefa 60%, transparent 61%);
+    filter: drop-shadow(0 -2px 6px rgba(255,255,255,.25)); }
+  body.th-xmas .spotify, body.th-xmas .wa, body.th-xmas .car, body.th-xmas .radio, body.th-xmas .maps, body.th-xmas .sheet-box {
+    background: var(--panel); border: 1px solid rgba(242,193,78,.35); box-shadow: 0 10px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06); backdrop-filter: blur(2.5px); }
+  body.th-xmas h2, body.th-xmas h3 { font-family: "Mountains of Christmas", "Nunito", serif; font-weight: 700; color: #f2c14e; letter-spacing: .5px; text-shadow: 0 2px 8px rgba(0,0,0,.5); }
+  body.th-xmas .sp-head h2, body.th-xmas .wa-head h2 { font-size: 34px; }
+  body.th-xmas .title { font-weight: 800; color: #fff; } body.th-xmas .artist { color: #f2c14e; }
+  body.th-xmas .btn.primary, body.th-xmas .kb-key.kb-go { background: linear-gradient(180deg, #e8394e, #b3172b) !important; color: #fff !important; border: 1px solid #f2c14e !important; }
+  body.th-xmas .btn:not(.primary):not(.on):not(.warn) { border: 1px solid rgba(242,193,78,.45) !important; color: #fff3d6 !important; background: rgba(242,193,78,.07) !important; }
+  body.th-xmas .btn.on, body.th-xmas .tab.active, body.th-xmas .rtab.active, body.th-xmas .chipb.active, body.th-xmas .set-opt.active {
+    background: linear-gradient(180deg, #e8394e, #b3172b) !important; color: #fff !important; border-color: #f2c14e !important; }
+  body.th-xmas .cbtn { background: rgba(242,193,78,.08); border: 1px solid rgba(242,193,78,.45); color: #fff3d6; }
+  body.th-xmas .cbtn.main { background: radial-gradient(circle at 35% 30%, #ff5468, #b3172b 70%); color: #fff; border: 2px solid #f2c14e; box-shadow: 0 6px 24px rgba(214,40,60,.5); }
+  body.th-xmas #player > .now .art { border-radius: 14px; box-shadow: 0 0 0 3px #f2c14e, 0 8px 30px rgba(0,0,0,.5); }
+  body.th-xmas .bar > div { background: repeating-linear-gradient(135deg, #d6283c 0 10px, #fff 10px 20px); }
+  body.th-xmas .switcher { background: rgba(9,34,24,.88) !important; border: 1px solid rgba(242,193,78,.45); }
+  body.th-xmas .switcher button { color: #b9d3c2 !important; } body.th-xmas .switcher button.active { background: linear-gradient(180deg, #e8394e, #b3172b) !important; color: #fff !important; border-color: #f2c14e !important; }
+  body.th-xmas .nav-top { border: 1px solid #f2c14e; background: rgba(9,34,24,.94) !important; }
+  body.th-xmas .kb { background: rgba(9,34,24,.96); border: 1px solid #f2c14e; } body.th-xmas .kb-key { background: rgba(255,255,255,.08); color: #fff; box-shadow: none; }
+  body.th-xmas .dk-card { border: 1px solid rgba(242,193,78,.5); }
+  /* tinsel + fairy lights strip, and the snow layers */
+  #xmasFx { position: fixed; inset: 0; pointer-events: none; z-index: 900; }
+  #xmasFx canvas, canvas.xm-back { position: fixed; left: 0; top: 0; pointer-events: none; }
+  canvas.xm-back { z-index: -2; } #xmasFx .xm-front { opacity: .85; }
+  .xm-bulb { position: fixed; width: 14px; height: 21px; margin-left: -7px; border-radius: 50% 50% 46% 46% / 58% 58% 42% 42%; pointer-events: none;
+    background: radial-gradient(circle at 40% 32%, #fff 0 8%, var(--c) 30%, color-mix(in srgb, var(--c) 70%, #000) 100%);
+    box-shadow: 0 0 8px 2px var(--c), 0 0 22px 6px color-mix(in srgb, var(--c) 55%, transparent); animation: xmTwinkle var(--d, 1.6s) ease-in-out var(--dl, 0s) infinite; }
+  .xm-bulb::before { content: ""; position: absolute; left: 4px; top: -5px; width: 6px; height: 6px; border-radius: 2px; background: linear-gradient(#5b5b5b, #2a2a2a); }
+  @keyframes xmTwinkle { 0%, 100% { opacity: 1; filter: brightness(1.15); } 45% { opacity: .35; filter: brightness(.6); box-shadow: 0 0 2px 0 var(--c); } 55% { opacity: .35; } }
+  body.xm-chase .xm-bulb { animation: xmChase 1.2s steps(1) infinite; animation-delay: var(--cd, 0s); }
+  @keyframes xmChase { 0% { opacity: 1; } 33% { opacity: .25; box-shadow: none; } 100% { opacity: .25; box-shadow: none; } }
+  body.fx-off .xm-bulb { animation: none !important; }
+  @media (max-width: 700px) { body.th-xmas { padding-top: 46px !important; } }
   /* --- Sunset: Miami-style sunset (pink, orange, teal; bold italic headings) --- */
   body.th-sunset { --bg: #1a0b2e; --panel: rgba(24,10,44,.66); --panel2: rgba(255,61,127,.12); --text: #fff4f8; --muted: #d7a9c8; --line: rgba(255,61,127,.35);
     --accent: #ff3d7f; --on-accent: #fff; --sel: rgba(255,61,127,.28); --sel-text: #fff; --chatbg: rgba(14,6,28,.8); --me: rgba(255,61,127,.28);
@@ -1087,7 +1131,7 @@ const TILES = [
 ];
 const VOLUME_PRESETS = [["Quiet", 25], ["Normal", 50], ["Loud", 80]];
 const SPOTIFY_CLIENT_ID = "f2d26471f5c94c72b6f4b0e55be3604c"; // your Spotify app (not a secret)
-const APP_VERSION = "2026.12.10-46";   // bumped with every update, shown in ⚙ Settings
+const APP_VERSION = "2026.12.10-47";   // bumped with every update, shown in ⚙ Settings
 const TOMTOM_KEY = "Pxd38YzRAcAc7ZachizWwT8tMyt3BTjr";    // free TomTom key for live traffic (or enter it in the Maps panel)
 const WA_BRIDGE_DEFAULT_URL = "https://media-pc.tail51b559.ts.net"; // pre-filled in WhatsApp → Edit
 const SLEEP_OPTIONS = [15, 30, 45, 60, 90];
@@ -4978,6 +5022,7 @@ const LOOKS = [
   { id: "neon", name: "Neon", font: "Audiowide&family=Exo+2:wght@400;600;700", sw: ["#0b0720", "#24124a", "#ec4899", "#67e8f9"] },
   { id: "glass", name: "Glass", font: "Manrope:wght@400;500;700;800", sw: ["#e8618c", "#3b82f6", "#14b8a6", "#ffffff"] },
   { id: "sunset", name: "Sunset", font: "Anton&family=Barlow+Condensed:wght@500;600;700", sw: ["#2a0e4a", "#ff3d7f", "#ff8a3d", "#2de2e6"] },
+  { id: "xmas", name: "Christmas", font: "Mountains+of+Christmas:wght@700&family=Nunito:wght@400;600;700;800", sw: ["#08241a", "#d6283c", "#f2c14e", "#ffffff"] },
 ];
 let lookId = LOOKS.some(l => l.id === store.get("look")) ? store.get("look") : "tesla";
 function loadLookFont(l) {
@@ -4990,12 +5035,159 @@ function setLook(id) {
   LOOKS.forEach(l => document.body.classList.toggle("th-" + l.id, l.id === id && id !== "tesla"));
   const l = LOOKS.find(x => x.id === id); if (l) loadLookFont(l);
   applyTheme();
+  xmasSync();
 }
 function applyTheme() {
   const night = lookId !== "tesla" || themeMode === "night" || (themeMode === "auto" && isNightNow());
   document.body.classList.toggle("day", !night);
   const icon = themeMode === "auto" ? "◐" : night ? "☾" : "☀";
   if (navNight !== night) { navNight = night; navSetTiles(); }
+}
+
+/* ---------- Christmas theme: falling snow, tinsel swags and fairy lights ----------
+   Snow: soft round flakes on two layers (most behind the panels, a few small ones in front), each drifting at
+   its own depth with a little sway and slowly changing wind. Tinsel: thousands of short metallic strands drawn
+   once along draped swags across the top, with glints that twinkle. Lights: bulbs hanging from the swags. */
+const xmas = { on: false, raf: 0, wrap: null, back: null, front: null, strip: null, tinsel: null, flakes: [], fflakes: [], glints: [], bulbs: [],
+  sprites: [], w: 0, h: 0, dpr: 1, last: 0, t: 0, chaseT: 0, hidden: false };
+function xmasSync() {
+  const want = lookId === "xmas";
+  if (want && !xmas.on) xmasStart(); else if (!want && xmas.on) xmasStop();
+  if (xmas.on) xmasPause(document.body.classList.contains("fx-off"));
+}
+function xmasSprite(r, soft) {
+  const c = document.createElement("canvas"), s = Math.ceil(r * 2 + 4); c.width = c.height = s;
+  const g = c.getContext("2d"), gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, r + 1);
+  gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(soft ? .25 : .55, "rgba(250,252,255,.9)"); gr.addColorStop(1, "rgba(240,246,255,0)");
+  g.fillStyle = gr; g.beginPath(); g.arc(s / 2, s / 2, r + 1, 0, Math.PI * 2); g.fill();
+  return c;
+}
+function xmasFlake(front, anyY) {
+  const d = front ? .75 + Math.random() * .25 : Math.random();            // depth: 0 far … 1 near
+  // in front: mostly small crisp flakes, now and then a big soft one drifting past close up
+  const big = front && Math.random() < .18;
+  const r = front ? (big ? 4 + Math.random() * 1.8 : 1.3 + Math.random() * 2.2) : .9 + d * 2.8;
+  return { x: Math.random() * xmas.w, y: anyY ? Math.random() * xmas.h : -10 - Math.random() * 40, r, d,
+    vy: (front ? 70 : 18) + d * (front ? 70 : 55) + Math.random() * 12, sw: 6 + Math.random() * 22, sf: .4 + Math.random() * 1.1, ph: Math.random() * 6.3,
+    a: front ? (big ? .35 + Math.random() * .2 : .6 + Math.random() * .35) : .45 + d * .55, spr: Math.min(xmas.sprites.length - 1, Math.round(r * 2)) };
+}
+function xmasResize() {
+  const w = innerWidth, h = innerHeight, dpr = Math.min(2, devicePixelRatio || 1);
+  xmas.w = w; xmas.h = h; xmas.dpr = dpr;
+  for (const c of [xmas.back, xmas.front]) { c.width = w * dpr; c.height = h * dpr; c.style.width = w + "px"; c.style.height = h + "px"; c.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0); }
+  const SH = 64; xmas.strip.width = w * dpr; xmas.strip.height = SH * dpr; xmas.strip.style.width = w + "px"; xmas.strip.style.height = SH + "px";
+  xmas.strip.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
+  const area = w * h, nb = Math.round(Math.min(180, area / 6000)), nf = Math.round(Math.min(48, area / 18000));
+  xmas.flakes = Array.from({ length: nb }, () => xmasFlake(false, true));
+  xmas.fflakes = Array.from({ length: nf }, () => xmasFlake(true, true));
+  xmasBuildTinsel();
+}
+// Draped swags (catenary-ish) across the top; strands of tinsel along each, alternating gold / red / silver
+function xmasBuildTinsel() {
+  const w = xmas.w, dpr = xmas.dpr, SH = 64;
+  const off = document.createElement("canvas"); off.width = w * dpr; off.height = SH * dpr;
+  const g = off.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const span = Math.max(150, Math.min(260, w / 5)), n = Math.ceil(w / span), sag = 20, top = 4;
+  const palettes = [["#fff3b0", "#f7d774", "#e3b23c", "#c9921b", "#fffbe6"], ["#ff8a96", "#e8394e", "#c8102e", "#8e0b1f", "#ffd1d6"], ["#ffffff", "#e6ebf2", "#c4ccd8", "#9aa5b5", "#f7f9fc"]];
+  const pts = []; xmas.glints = []; const anchors = [];
+  for (let i = 0; i < n; i++) {
+    const x0 = i * span - 10, x1 = x0 + span + 20, pal = palettes[i % 3];
+    anchors.push(x0 + 10);
+    const cy = t => top + sag * 4 * t * (1 - t) + 2 * Math.sin(t * 9 + i);
+    // the cord
+    g.strokeStyle = "rgba(40,60,40,.6)"; g.lineWidth = 1; g.beginPath();
+    for (let k = 0; k <= 40; k++) { const t = k / 40, x = x0 + (x1 - x0) * t; k ? g.lineTo(x, cy(t)) : g.moveTo(x, cy(t)); } g.stroke();
+    // strands: short metallic lines sticking out in all directions around the cord
+    const strands = Math.round((x1 - x0) * 9);
+    for (let k = 0; k < strands; k++) {
+      const t = Math.random(), x = x0 + (x1 - x0) * t, y = cy(t);
+      const ang = Math.random() * Math.PI * 2, len = 4 + Math.random() * 9, rr = Math.random() * 3.5;
+      const sx = x + Math.cos(ang) * rr, sy = y + Math.sin(ang) * rr * .8;
+      g.strokeStyle = pal[(Math.random() * pal.length) | 0]; g.globalAlpha = .55 + Math.random() * .45; g.lineWidth = .7 + Math.random() * .8;
+      g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + Math.cos(ang) * len, sy + Math.sin(ang) * len * .85); g.stroke();
+      if (Math.random() < .012) xmas.glints.push({ x: sx + Math.cos(ang) * len * .6, y: sy + Math.sin(ang) * len * .5, ph: Math.random() * 6.3, sp: 1.5 + Math.random() * 3 });
+    }
+    g.globalAlpha = 1;
+    for (let k = 1; k < 4; k++) pts.push({ x: x0 + (x1 - x0) * k / 4, y: cy(k / 4) });
+  }
+  xmas.tinsel = off;
+  // fairy lights hanging under the swags
+  xmas.bulbs.forEach(b => b.remove()); xmas.bulbs = [];
+  const cols = ["#ff3b4e", "#3ce07a", "#ffd34d", "#4db8ff", "#ff7ad9", "#ff9a3c"];
+  pts.forEach((p, i) => {
+    const b = document.createElement("i"); b.className = "xm-bulb";
+    b.style.left = p.x + "px"; b.style.top = (p.y + 8) + "px"; b.style.transform = "rotate(" + (Math.random() * 24 - 12) + "deg)";
+    b.style.setProperty("--c", cols[i % cols.length]); b.style.setProperty("--d", (1.1 + Math.random() * 1.6).toFixed(2) + "s");
+    b.style.setProperty("--dl", (-Math.random() * 2).toFixed(2) + "s"); b.style.setProperty("--cd", ((i % 3) * .4).toFixed(1) + "s");
+    xmas.wrap.appendChild(b); xmas.bulbs.push(b);
+  });
+}
+function xmasStart() {
+  xmas.on = true;
+  const wrap = xmas.wrap = el("div"); wrap.id = "xmasFx";
+  xmas.back = el("canvas", "xm-back"); xmas.front = el("canvas", "xm-front"); xmas.strip = el("canvas", "xm-strip");
+  wrap.append(xmas.front, xmas.strip); document.body.append(xmas.back, wrap);
+  xmas.sprites = Array.from({ length: 12 }, (_, i) => xmasSprite(Math.max(.6, i / 2), i > 6));
+  xmasResize();
+  xmas.onResize = () => { clearTimeout(xmas.rzT); xmas.rzT = setTimeout(xmasResize, 150); };
+  addEventListener("resize", xmas.onResize);
+  xmas.onVis = () => { xmas.hidden = document.hidden; if (!xmas.hidden && !xmas.paused) xmasLoop(); };
+  document.addEventListener("visibilitychange", xmas.onVis);
+  xmas.last = performance.now(); xmasLoop();
+}
+function xmasStop() {
+  xmas.on = false; cancelAnimationFrame(xmas.raf); xmas.raf = 0;
+  removeEventListener("resize", xmas.onResize); document.removeEventListener("visibilitychange", xmas.onVis);
+  document.body.classList.remove("xm-chase");
+  if (xmas.wrap) xmas.wrap.remove(); if (xmas.back) xmas.back.remove(); xmas.wrap = xmas.back = null; xmas.bulbs = [];
+}
+// Reduced effects: no falling snow (a light dusting is drawn once), steady lights
+function xmasPause(p) {
+  xmas.paused = p;
+  if (p) { cancelAnimationFrame(xmas.raf); xmas.raf = 0; xmasDraw(0, true); document.body.classList.remove("xm-chase"); }
+  else if (!xmas.raf) { xmas.last = performance.now(); xmasLoop(); }
+}
+function xmasLoop() {
+  if (!xmas.on || xmas.paused || xmas.hidden) { xmas.raf = 0; return; }
+  xmas.raf = requestAnimationFrame(now => {
+    const dt = Math.min(.05, (now - xmas.last) / 1000); xmas.last = now;
+    // ~30 frames a second is plenty and kinder to the car's screen
+    if (dt < .028) { xmas.last -= dt * 1000; xmasLoop(); return; }
+    xmasDraw(dt, false); xmasLoop();
+  });
+}
+function xmasDraw(dt, still) {
+  xmas.t += dt;
+  const t = xmas.t, w = xmas.w, h = xmas.h;
+  const wind = 14 * Math.sin(t * .07) + 9 * Math.sin(t * .23 + 1) + 5 * Math.sin(t * .61);
+  const step = (list, c) => {
+    const g = c.getContext("2d"); g.clearRect(0, 0, w, h);
+    for (const f of list) {
+      if (!still) {
+        f.y += f.vy * dt;
+        f.x += (wind * (.4 + f.d) + Math.cos(t * f.sf + f.ph) * f.sw * .6) * dt;
+        if (f.y > h + 10) { Object.assign(f, xmasFlake(c === xmas.front, false)); }
+        if (f.x < -12) f.x += w + 24; else if (f.x > w + 12) f.x -= w + 24;
+      }
+      const s = xmas.sprites[f.spr], sz = s.width;
+      g.globalAlpha = f.a; g.drawImage(s, f.x - sz / 2, f.y - sz / 2);
+    }
+    g.globalAlpha = 1;
+  };
+  step(xmas.flakes, xmas.back); step(xmas.fflakes, xmas.front);
+  // tinsel with twinkling glints
+  const g = xmas.strip.getContext("2d"); g.clearRect(0, 0, w, 64);
+  if (xmas.tinsel) g.drawImage(xmas.tinsel, 0, 0, w, 64);
+  for (const gl of xmas.glints) {
+    const a = Math.max(0, Math.sin(t * gl.sp + gl.ph)); if (a < .55 || still) continue;
+    const r = 1.5 + (a - .55) * 9;
+    g.globalAlpha = (a - .55) * 2.2; g.strokeStyle = "#fff"; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(gl.x - r, gl.y); g.lineTo(gl.x + r, gl.y); g.moveTo(gl.x, gl.y - r); g.lineTo(gl.x, gl.y + r); g.stroke();
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(gl.x, gl.y, 1.2, 0, Math.PI * 2); g.fill();
+  }
+  g.globalAlpha = 1;
+  // swap the lights between twinkling and a chase every 12 seconds
+  if (!still && t - xmas.chaseT > 12) { xmas.chaseT = t; document.body.classList.toggle("xm-chase"); }
 }
 function setTheme(m) { themeMode = m; store.set("theme", m); applyTheme(); }
 
@@ -5043,7 +5235,7 @@ function openSettings() {
       const fx = store.get("fx") !== "0";
       const fr = el("div", "set-seg");
       [["1", "Full effects"], ["0", "Reduced effects"]].forEach(([k, label]) => fr.appendChild(btn(label, "set-opt" + ((fx ? "1" : "0") === k ? " active" : ""), () => {
-        store.set("fx", k); document.body.classList.toggle("fx-off", k === "0"); draw(); })));
+        store.set("fx", k); document.body.classList.toggle("fx-off", k === "0"); xmasSync(); draw(); })));
       tc.appendChild(fr);
       tc.appendChild(el("div", "s", "Reduced effects turns off the glow animations and blur, if the car's screen feels slow."));
     }
